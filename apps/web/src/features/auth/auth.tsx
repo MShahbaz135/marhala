@@ -25,7 +25,7 @@ const words = both({
 function Door({ title, children, wide, open }: { title: string; children: ReactNode; wide?: boolean; open?: boolean }) {
   const { locale } = useApp(), t = useWords(words);
   return (
-    <div className="door flex min-h-dvh flex-col tab:px-8 tab:pb-6">
+    <div className="door isolate flex min-h-dvh flex-col bg-accent tab:px-8 tab:pb-6">
       <Roads />
       <header className="flex items-center justify-between py-4 text-on-accent max-tab:px-4 tab:py-6"><span className="flex items-center gap-3"><Logo inverse /><span className="text-heading font-semibold">{brand.name[locale]}</span></span><LanguageButton inverse /></header>
       <main className={`rise w-full bg-sheet p-6 shadow-glass max-tab:mt-44 max-tab:flex-1 max-tab:rounded-t-card tab:my-auto tab:rounded-card tab:p-8 desk:ms-(--from) ${wide ? 'tab:max-w-2xl' : 'tab:max-w-md'}`}>

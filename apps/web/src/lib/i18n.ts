@@ -14,11 +14,14 @@ const zone = { timeZone: 'Asia/Riyadh' } as const;
 export type Format = ReturnType<typeof makeFormat>;
 export function makeFormat(locale: Locale) {
   const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(tag[locale], { ...zone, ...o });
-  const time = f({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), day = f({ day: 'numeric', month: 'short' }), dayYear = f({ day: 'numeric', month: 'short', year: 'numeric' }), week = f({ weekday: 'short' }), key = new Intl.DateTimeFormat('en-CA', zone);
-  const number = new Intl.NumberFormat(tag[locale]), money = new Intl.NumberFormat(tag[locale], { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const time = f({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), day = f({ day: 'numeric', month: 'short' }), dayYear = f({ day: 'numeric', month: 'short', year: 'numeric' }), week = f({ weekday: 'short' }), month = f({ month: 'short' }), monthYear = f({ month: 'long', year: 'numeric' }), key = new Intl.DateTimeFormat('en-CA', zone);
+  const number = new Intl.NumberFormat(tag[locale]), compact = new Intl.NumberFormat(tag[locale], { notation: 'compact', maximumFractionDigits: 1 }), money = new Intl.NumberFormat(tag[locale], { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const unit = (n: number, u: 'day' | 'hour' | 'minute' | 'kilometer' | 'kilogram' | 'kilometer-per-hour') => new Intl.NumberFormat(tag[locale], { style: 'unit', unit: u, unitDisplay: 'short', maximumFractionDigits: u === 'kilogram' ? 2 : n < 10 && u === 'kilometer' ? 1 : 0 }).format(n);
   const f2 = {
     number: (n: number) => number.format(n),
+    /** 80,250 becomes "80.3K", for graphs and big numbers. */
+    short: (n: number) => Math.abs(n) < 10_000 ? number.format(Math.round(n)) : compact.format(n),
+    weekday: (d: string | number | Date) => week.format(new Date(d)), month: (d: string | number | Date) => month.format(new Date(d)), monthYear: (d: string | number | Date) => monthYear.format(new Date(d)),
     /** Halalas to "SAR 2,640.00". Whole numbers until the last step, so nothing is lost. */
     money: (halalas: number | null | undefined) => halalas === null || halalas === undefined ? '–' : locale === 'ar' ? `${money.format(halalas / 100)} ر.س` : `SAR ${money.format(halalas / 100)}`,
     clock: (d: string | number | Date) => time.format(new Date(d)),

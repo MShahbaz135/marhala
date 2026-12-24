@@ -26,6 +26,7 @@ import { SettingsController } from './settings/settings.controller';
 import { StaffController, StaffService } from './admin/staff';
 import { ProfileController, ProfileService } from './companies/profile';
 import { DashboardController, DashboardService } from './reports/dashboard';
+import { GraphsController, GraphsService } from './reports/graphs';
 import { ReportsService } from './reports/reports';
 import { ReportsController } from './reports/reports.controller';
 import { Doc } from './common/docs';
@@ -58,9 +59,9 @@ export class HealthController {
 
 @Module({
   imports: [DbModule, AuthModule],
-  controllers: [HealthController, PricingController, BookingsController, OrdersController, DriverController, TrackingController, DocumentsController, FilesController, AdminController, CompaniesController, FleetController, PlacesController, ProductsController, CarrierGroupsController, CategoriesController, FleetDocumentsController, NotificationsController, SettingsController, StaffController, ProfileController, DashboardController, ReportsController, ...(config.APP_ENV === 'production' ? [] : [DevController])],
+  controllers: [HealthController, PricingController, BookingsController, OrdersController, DriverController, TrackingController, DocumentsController, FilesController, AdminController, CompaniesController, FleetController, PlacesController, ProductsController, CarrierGroupsController, CategoriesController, FleetDocumentsController, NotificationsController, SettingsController, StaffController, ProfileController, DashboardController, GraphsController, ReportsController, ...(config.APP_ENV === 'production' ? [] : [DevController])],
   providers: [
-    PricingService, BookingsService, BookingImport, OrdersService, DocumentsService, FilesService, TrackingService, LiveGateway, CompaniesService, FleetService, PlacesService, ProductsService, CarrierGroupsService, CategoriesService, FleetDocumentsService, StaffService, ProfileService, DashboardService, ReportsService,
+    PricingService, BookingsService, BookingImport, OrdersService, DocumentsService, FilesService, TrackingService, LiveGateway, CompaniesService, FleetService, PlacesService, ProductsService, CarrierGroupsService, CategoriesService, FleetDocumentsService, StaffService, ProfileService, DashboardService, GraphsService, ReportsService,
     { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_PIPE, useClass: InputPipe }, { provide: APP_FILTER, useClass: ErrorFilter },
   ],
 })

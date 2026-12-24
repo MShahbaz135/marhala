@@ -12,7 +12,7 @@ Marhala (temporary name) is a freight platform for Saudi Arabia: shippers book t
 | Real phone: camera, GPS in the background for 8 hours, install on Android | **Not tested. This is the next step** |
 | 7: security test, backup test, pilot customers, app stores, real server | Not started |
 
-Tests on 24 December: 291 API, 33 logic (web and mobile) and 67 browser tests pass, and the load test with 1,000 trucks passes. They ran on Linux. On the owner's Windows PC, install, database, demo data, API build and web app work. The mobile app and the tests have not been run there.
+Tests on 24 December: 295 API, 35 logic (web and mobile) and 72 browser tests pass, on the owner's Windows PC. The load test with 1,000 trucks passed on Linux and has not been run on Windows. The mobile app has not been started on Windows.
 
 ## The owner
 
@@ -57,17 +57,19 @@ Tests on 24 December: 291 API, 33 logic (web and mobile) and 67 browser tests pa
 7. Tests that send GPS points need times later than the demo points, and no jump faster than a truck can drive.
 8. Run the load test alone. Other work on the same computer makes it fail.
 9. PostgreSQL refuses to start for the Linux user `root`.
-10. The browser tests use a second, invented brand and their own database. A brand name typed by hand makes them fail.
+10. The demo data starts today, so graphs are almost empty. `pnpm db:reset --history` **deletes the local data** and makes demo data with an invented year before today.
+11. The browser tests use a second, invented brand and their own database. A brand name typed by hand makes them fail.
 
 ## Open points
 
 **Now: small fixes and a nicer look, screen by screen (the owner asked for this before the phone test)**
 - Done: the sign-in, sign-up and forgot pages (moving roads, card, a button that shows the password, six boxes for the code).
-- The owner names the next screen.
+- Done: the dashboard (`apps/web/src/features/home`), design "Widgets": number cards, graphs and rings for 7 days, 8 weeks or 12 months, without a map. Its numbers come from `GET /dashboard/graphs` (`apps/api/src/reports/graphs.ts`). The phone app still uses the old `/dashboard`.
+- Next: the owner chooses the next screen.
 
 **Next**
 1. Start the mobile app on a real Android phone (`README.md`, "On a real phone") and do one full trip: scan with the camera, photo, signature, no internet for a while, screen off while driving.
-2. Run `pnpm test:all` on the Windows PC.
+2. Run the load test on the Windows PC. The browser tests there need `$env:CHROME_PATH = "C:/Program Files/Google/Chrome/Application/chrome.exe"` first.
 
 **Fixed, but not checked again by QA**
 - The Finish button of the driver says what is missing; a closed or taken booking is told once; short Arabic tab name; the waiting page of a new company looks again by itself; a wrong file in CSV import is named.

@@ -6743,6 +6743,78 @@
         ]
       }
     },
+    "/v1/dashboard/graphs": {
+      "get": {
+        "description": "Numbers of your own company. Staff see the whole platform.",
+        "operationId": "graphs_read",
+        "parameters": [
+          {
+            "name": "period",
+            "required": false,
+            "in": "query",
+            "description": "7 days, 8 weeks or 12 months, the running one included",
+            "schema": {
+              "default": "days",
+              "type": "string",
+              "enum": [
+                "days",
+                "weeks",
+                "months"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation`: Some fields are not correct.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`company_not_approved`: Your company is waiting for approval.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The graphs of the first screen",
+        "tags": [
+          "Reports"
+        ],
+        "x-roles": [
+          "staff_admin",
+          "staff_agent",
+          "shipper_admin",
+          "shipper_member",
+          "carrier_admin",
+          "carrier_member"
+        ]
+      }
+    },
     "/v1/reports/orders": {
       "get": {
         "description": "By the day the order was made. Newest first, at most 366 days.",
@@ -14944,6 +15016,342 @@
           "counts",
           "week",
           "recent"
+        ]
+      },
+      "GraphsDto": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "days",
+              "weeks",
+              "months"
+            ]
+          },
+          "starts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            "description": "First day of every bucket, in Riyadh time"
+          },
+          "series": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "now": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "description": "One number for every bucket"
+                },
+                "before": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "The total of the same time before the period"
+                }
+              },
+              "required": [
+                "now",
+                "before"
+              ]
+            },
+            "description": "Staff: shippers, carriers, accepted. Shipper: booked, accepted, delivered. Carrier: offered, accepted, income (halalas of finished orders)"
+          },
+          "now": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "description": "Staff: shippersWaiting, carriersWaiting. Shipper: closeToday, closeLater. Carrier: closeToday, closeLater, driversFree, driversDriving"
+          },
+          "share": {
+            "type": "object",
+            "properties": {
+              "now": {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "whole": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "part",
+                  "whole"
+                ]
+              },
+              "before": {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "whole": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "part",
+                  "whole"
+                ]
+              }
+            },
+            "required": [
+              "now",
+              "before"
+            ],
+            "description": "Of the bookings made in the period: how many were accepted. Carrier: accepted by you, of those you could see"
+          },
+          "top": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "object",
+                  "properties": {
+                    "nameEn": {
+                      "type": "string"
+                    },
+                    "nameAr": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "nameEn",
+                    "nameAr"
+                  ],
+                  "nullable": true
+                },
+                "to": {
+                  "type": "object",
+                  "properties": {
+                    "nameEn": {
+                      "type": "string"
+                    },
+                    "nameAr": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "nameEn",
+                    "nameAr"
+                  ],
+                  "nullable": true
+                },
+                "company": {
+                  "type": "object",
+                  "properties": {
+                    "nameEn": {
+                      "type": "string"
+                    },
+                    "nameAr": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "nameEn",
+                    "nameAr"
+                  ],
+                  "nullable": true
+                },
+                "value": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "company",
+                "value"
+              ]
+            },
+            "description": "Staff: busiest routes. Shipper: who accepts your bookings. Carrier: cities with work now"
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "number": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "company": {
+                  "type": "object",
+                  "properties": {
+                    "nameEn": {
+                      "type": "string"
+                    },
+                    "nameAr": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "shipper",
+                        "carrier"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "nameEn",
+                    "nameAr",
+                    "kind"
+                  ],
+                  "nullable": true
+                },
+                "from": {
+                  "type": "object",
+                  "properties": {
+                    "nameEn": {
+                      "type": "string"
+                    },
+                    "nameAr": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "nameEn",
+                    "nameAr"
+                  ],
+                  "nullable": true
+                },
+                "to": {
+                  "type": "object",
+                  "properties": {
+                    "nameEn": {
+                      "type": "string"
+                    },
+                    "nameAr": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "nameEn",
+                    "nameAr"
+                  ],
+                  "nullable": true
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "example": "2026-12-23T08:00:00.000Z"
+                },
+                "carrierHalalas": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "nullable": true
+                }
+              },
+              "required": [
+                "id",
+                "number",
+                "company",
+                "from",
+                "to",
+                "at",
+                "carrierHalalas"
+              ]
+            },
+            "description": "Staff: companies that wait for approval, `at` is when they signed up. Others: open bookings, `at` is when they close"
+          },
+          "trucks": {
+            "type": "object",
+            "properties": {
+              "waiting": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "to_pickup": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "loading": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "in_transit": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "arriving": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "unloading": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "finished": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "cancelled": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "waiting",
+              "to_pickup",
+              "loading",
+              "in_transit",
+              "arriving",
+              "unloading",
+              "finished",
+              "cancelled"
+            ],
+            "description": "How many trucks do what now"
+          }
+        },
+        "required": [
+          "period",
+          "starts",
+          "series",
+          "now",
+          "share",
+          "top",
+          "waiting",
+          "trucks"
         ]
       },
       "ReportPageDto": {

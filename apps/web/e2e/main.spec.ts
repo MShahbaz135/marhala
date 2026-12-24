@@ -43,6 +43,42 @@ test.describe('signing in', () => {
   for (const path of ['login', 'sign-up', 'forgot']) test(`${path} follows the rules in both languages`, async ({ page }) => { for (const lang of ['en', 'ar']) await checkScreen(page, `/${lang}/${path}`); });
 });
 
+test.describe('the dashboard', () => {
+  const card = (page: Page, name: string) => page.getByRole('link').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  test('shows each person the numbers of their own work', async ({ browser }) => {
+    for (const [who, cards, graph] of [
+      ['staff', ['New shippers', 'New carriers', 'Waiting for approval', 'Accepted bookings'], 'New companies'],
+      ['shipper', ['Accepted by carriers', 'Waiting for a carrier', 'On the road', 'Delivered orders'], 'Your bookings'],
+      ['carrier', ['Bookings you can accept', 'Accepted by you', 'Free drivers', 'Income from finished orders'], 'Work for you'],
+    ] as const) {
+      const page = await (await browser.newContext()).newPage(); await signIn(page, PEOPLE[who]);
+      for (const lang of ['en', 'ar']) {
+        await page.goto(`/${lang}/home`); await ready(page);
+        if (lang === 'en') { for (const name of cards) await expect(card(page, name)).toBeVisible(); await expect(page.getByRole('heading', { name: graph, exact: true })).toBeVisible(); }
+        for (const width of [1440, 1080, 360]) { // no number or text is wider than its card
+          await page.setViewportSize({ width, height: 900 });
+          expect(await page.locator('main a:has(h2)').evaluateAll((all) => all.filter((a) => [...a.querySelectorAll('h2, bdi, span')].some((x) => { const i = x.getBoundingClientRect(), o = a.getBoundingClientRect(); return i.width > 0 && (i.left < o.left - 0.5 || i.right > o.right + 0.5); })).map((a) => a.textContent)), `${who} ${lang} ${width}`).toEqual([]);
+        }
+        await page.setViewportSize({ width: 1440, height: 900 });
+      }
+      await page.context().close();
+    }
+  });
+  test('changes every graph with the period, and shows the numbers of a bar by mouse and by keyboard', async ({ page }) => {
+    const token = await signIn(page, PEOPLE.shipper), { series } = await getJson<{ series: Record<'booked' | 'accepted', { now: number[] }> }>(page, token, '/dashboard/graphs'), booked = series.booked.now.at(-1)!, accepted = series.accepted.now.at(-1)!;
+    expect(booked).toBeGreaterThan(accepted); expect(accepted).toBeGreaterThan(0); await page.goto('/en/home'); const bars = page.getByRole('list', { name: 'Your bookings' }).getByRole('button');
+    await expect(bars).toHaveCount(7); await expect(card(page, 'Accepted by carriers')).toContainText(String(accepted)); await expect(bars.last()).toHaveAccessibleName(new RegExp(`Booked ${booked}, Accepted ${accepted}$`));
+    await page.getByRole('button', { name: '12 months' }).click(); await expect(bars).toHaveCount(12); await page.getByRole('button', { name: '8 weeks' }).click(); await expect(bars).toHaveCount(8);
+    const tip = page.locator('main').getByText(/^Week of/); await expect(tip).toHaveCount(0); await bars.last().hover(); await expect(tip).toBeVisible(); await page.locator('h1').hover(); await expect(tip).toHaveCount(0);
+    await bars.first().focus(); await expect(tip).toBeVisible();
+    await card(page, 'Waiting for a carrier').click(); await expect(page).toHaveURL(/\/en\/bookings$/);
+  });
+  test('a carrier opens a booking from the list and can accept it', async ({ page }) => {
+    await signIn(page, PEOPLE.carrier); await page.goto('/en/home'); await page.locator('main li a[href*="/bookings/"]').first().click();
+    await expect(page).toHaveURL(/\/en\/bookings\/[0-9a-f-]{36}/); await expect(page.getByRole('button', { name: /Accept/ }).first()).toBeVisible();
+  });
+});
+
 test.describe('the main screens', () => {
   for (const [who, paths] of [['shipper', ['home', 'bookings', 'bookings/new', 'bookings/import', 'orders', 'tracking']], ['carrier', ['home', 'bookings', 'orders', 'tracking']], ['staff', ['home', 'bookings', 'orders', 'tracking']]] as const)
     for (const path of paths) test(`${who}: ${path} opens in English and Arabic`, async ({ page }) => { const errors = watchErrors(page); await signIn(page, PEOPLE[who]); for (const lang of ['en', 'ar']) await checkScreen(page, `/${lang}/${path}`); expect(errors).toEqual([]); });

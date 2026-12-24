@@ -12,6 +12,7 @@ import { OrdersService } from '../orders/orders.service';
 import { hashPassword } from '../auth/tokens';
 import { CARRIER_PHONE, cities, DEMO_PASSWORD, road, SHIPPER_PHONE, STAFF_PHONE, TRIPS } from '../tools/demo';
 import { PingWorker, RawPing } from '../tracking/ping-worker';
+import { addHistory } from './history';
 import { Db } from './index';
 import { CITIES, seedReference } from './reference';
 import * as t from './schema';
@@ -38,6 +39,9 @@ async function seed() {
     const shipperCo = await company('shipper', 'Nakheel Trading', 'نخيل للتجارة', '1010100001'), carrierCo = await company('carrier', 'Rimal Transport', 'رمال للنقل', '1010100002');
     await company('carrier', 'Wadi Cargo', 'وادي للشحن', '1010100003', 'pending');
     const shipper = actor(await user('shipper_admin', 'Reem Al Shehri', SHIPPER_PHONE, shipperCo.id)), carrier = actor(await user('carrier_admin', 'Tariq Mahmoud', CARRIER_PHONE, carrierCo.id));
+
+    // First, so that its numbers are lower than those of the trucks that drive now.
+    if (process.argv.includes('--history')) await addHistory(db, { id: shipperCo.id, userId: shipper.id }, carrierCo.id);
 
     const rates: [string, string, number][] = [['Riyadh', 'Jeddah', 2400], ['Riyadh', 'Dammam', 1150], ['Jeddah', 'Madinah', 1100], ['Buraydah', 'Madinah', 1450], ['Riyadh', 'Buraydah', 950], ['Jeddah', 'Jazan', 1900], ['Dammam', 'Riyadh', 1100], ['Taif', 'Abha', 1300], ['Taif', 'Jazan', 1650], ['Riyadh', 'Jubail', 1300], ['Riyadh', 'Hail', 1500], ['Riyadh', 'Tabuk', 2900]];
     await db.q.insert(t.deliveryRates).values(rates.map(([a, b, sar]) => ({ fromCityId: cityId(a), toCityId: cityId(b), amountHalalas: sar * 100 })));
