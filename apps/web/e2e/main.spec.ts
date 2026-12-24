@@ -9,9 +9,9 @@ const card = (page: Page, number: string) => page.locator('[data-slot]', { hasTe
 test.describe('signing in', () => {
   test('asks for the password and the code, and then opens the page that was asked for', async ({ page }) => {
     await page.goto('/en/orders'); await expect(page).toHaveURL(/login\?next=/);
-    await page.getByLabel('Phone or email').fill('0500000002'); await page.getByLabel('Password').fill('wrong password'); await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByLabel('Phone or email').fill('0500000002'); await page.getByLabel('Password', { exact: true }).fill('wrong password'); await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.locator('p[role=alert]')).toContainText('not correct');
-    await page.getByLabel('Password').fill('demo-password-1'); await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByLabel('Password', { exact: true }).fill('demo-password-1'); await page.getByRole('button', { name: 'Sign in' }).click();
     const code = (await page.getByText('Your code is').innerText()).match(/\d{6}/)![0];
     await page.getByLabel('6-digit code').fill(code); // sends itself after the sixth digit
     await expect(page).toHaveURL(/\/en\/orders$/); await expect(page.getByRole('heading', { name: 'Orders' })).toBeVisible();
@@ -26,22 +26,19 @@ test.describe('signing in', () => {
     await signIn(page, '+966533334444', 'a long password'); await page.goto('/en/home');
     await expect(page.getByRole('heading', { name: 'Our team checks your company' })).toBeVisible(); await expect(page.getByRole('link', { name: 'Find work' })).toHaveCount(0);
   });
-  test('the line between the three promises runs through the middle of their marks', async ({ page }) => {
-    for (const lang of ['en', 'ar']) for (const width of [1100, 1440, 1900]) for (const path of ['login', 'sign-up']) {
-      await page.setViewportSize({ width, height: 900 }); await page.goto(`/${lang}/${path}`); await ready(page);
-      const rows = await page.locator('main ul > li').evaluateAll((all) => all.map((li) => {
-        const box = (e: Element) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, top: r.top, bottom: r.bottom }; };
-        const [mark, line] = li.children[0]!.children, l = line?.querySelector('line');
-        return { mark: box(mark!.children[0]!), line: line && l ? { x: box(line).x, top: box(line).top, bottom: box(line).bottom } : null };
-      }));
-      expect(rows).toHaveLength(3);
-      rows.slice(0, 2).forEach(({ mark, line }, n) => {
-        const at = `${lang}/${path} at ${width}, line ${n + 1}`, next = rows[n + 1]!.mark;
-        expect(Math.abs(line!.x - mark.x), at).toBeLessThan(1); expect(Math.abs(next.x - mark.x), at).toBeLessThan(1);
-        expect(line!.top - mark.bottom, at).toBeGreaterThan(0); expect(line!.top - mark.bottom, at).toBeLessThan(12);
-        expect(next.top - line!.bottom, at).toBeGreaterThan(0); expect(next.top - line!.bottom, at).toBeLessThan(12);
-      });
+  test('the trucks behind the card drive, and stand still when a person asks for less motion', async ({ page }) => {
+    const places = () => page.locator('.truck').evaluateAll((all) => all.map((e) => getComputedStyle(e).transform));
+    await page.goto('/en/login'); await ready(page); const before = await places(); expect(before.length).toBeGreaterThan(10);
+    await expect.poll(async () => (await places()).every((at, n) => at !== before[n])).toBe(true);
+    await page.emulateMedia({ reducedMotion: 'reduce' }); const still = await places(); await page.waitForTimeout(500); expect(await places()).toEqual(still);
+  });
+  test('shows and hides the password, and the card stays inside the window', async ({ page }) => {
+    for (const lang of ['en', 'ar']) for (const width of [360, 800, 1100, 1900]) {
+      await page.setViewportSize({ width, height: 900 }); await page.goto(`/${lang}/login`); await ready(page);
+      const card = (await page.locator('main').boundingBox())!, at = `${lang} at ${width}`; expect(card.x, at).toBeGreaterThanOrEqual(0); expect(card.x + card.width, at).toBeLessThanOrEqual(width);
     }
+    await page.goto('/en/login'); const field = page.getByLabel('Password', { exact: true }), eye = page.getByRole('button', { name: 'Show password' });
+    await field.fill('something'); await expect(field).toHaveAttribute('type', 'password'); await eye.click(); await expect(field).toHaveAttribute('type', 'text'); await expect(eye).toHaveAttribute('aria-pressed', 'true'); await eye.click(); await expect(field).toHaveAttribute('type', 'password');
   });
   for (const path of ['login', 'sign-up', 'forgot']) test(`${path} follows the rules in both languages`, async ({ page }) => { for (const lang of ['en', 'ar']) await checkScreen(page, `/${lang}/${path}`); });
 });

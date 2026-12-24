@@ -11,12 +11,12 @@ All values live in `packages/brand/src/theme.ts`. Web reads them as CSS variable
 - **Colour:** one brand colour (`accent`) for the main action, the active route and focus. Text is `ink`, second text `inkSoft`. `danger`, `warning` and `success` only for messages. Eight event colours say what a truck does now.
 - **Ground:** the page is the soft blue `ground` or the map. Content sits on white sheets with a 24 corner, or on glass above the map. No borders around cards, no gradients, no grey boxes.
 - **Pills:** buttons, tabs, filters and inputs are full pills or a 14 corner, 44 or 48 high. The chosen tab is an `ink` pill that slides. One main (accent) button per screen.
-- **Picture:** only the pages before sign-in have one: a flat drawing of a truck on a desert road (`apps/web/src/features/auth/scene.tsx`), asked for by the owner on 24 December 2026. Its colours are `scene` in the theme and are used nowhere else. It stands still, has no gradients, mirrors in Arabic, and no text lies on its dark parts.
+- **Picture:** only the pages before sign-in have one: trucks driving on three roads, seen from above, on the brand colour (`apps/web/src/features/auth/roads.tsx`), chosen by the owner on 24 December 2026. It uses only colours of the theme, has no gradients and mirrors in Arabic, where the trucks still drive on the right. The form is a white card in front of it, at the start side; on a phone it is a sheet at the bottom. No text except the name lies on the picture.
 - **Lists** are rows on one sheet with thin `line` dividers, not a grid of small cards.
 - **Icons:** one line style, 1.75 thick, round ends, 20 or 24 large. Icons that point (back, next, truck) mirror in Arabic.
 
 ## Motion
-- One easing, `cubic-bezier(.22,1,.36,1)`; 200, 350 or 550 ms. Movement answers a person or shows a real change (a truck moves, a card opens, a stop is done). Nothing moves only for decoration.
+- One easing, `cubic-bezier(.22,1,.36,1)`; 200, 350 or 550 ms. Movement answers a person or shows a real change (a truck moves, a card opens, a stop is done). Nothing moves only for decoration, with one exception: the trucks on the pages before sign-in.
 - "Reduce motion" switches all of it off.
 
 ## Words
