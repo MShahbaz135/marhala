@@ -11,6 +11,7 @@ All values live in `packages/brand/src/theme.ts`. Web reads them as CSS variable
 - **Colour:** one brand colour (`accent`) for the main action, the active route and focus. Text is `ink`, second text `inkSoft`. `danger`, `warning` and `success` only for messages. Eight event colours say what a truck does now.
 - **Ground:** the page is the soft blue `ground` or the map. Content sits on white sheets with a 24 corner, or on glass above the map. No borders around cards, no gradients, no grey boxes.
 - **Pills:** buttons, tabs, filters and inputs are full pills or a 14 corner, 44 or 48 high. The chosen tab is an `ink` pill that slides. One main (accent) button per screen.
+- **Picture:** only the pages before sign-in have one: a flat drawing of a truck on a desert road (`apps/web/src/features/auth/scene.tsx`), asked for by the owner on 24 December 2026. Its colours are `scene` in the theme and are used nowhere else. It stands still, has no gradients, mirrors in Arabic, and no text lies on its dark parts.
 - **Lists** are rows on one sheet with thin `line` dividers, not a grid of small cards.
 - **Icons:** one line style, 1.75 thick, round ends, 20 or 24 large. Icons that point (back, next, truck) mirror in Arabic.
 

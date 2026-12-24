@@ -9,6 +9,7 @@ import { both } from '@/lib/i18n';
 import { common } from '@/lib/words';
 import { Button, Choice, Form, Icon, Notice, SelectField, TextField, TextLink } from '@/ui';
 import { LanguageButton, Logo } from '../shell/shell';
+import { Scene } from './scene';
 
 const words = both({
   en: { sign_in: 'Sign in', login: 'Phone or email', password: 'Password', forgot: 'I forgot my password', new: 'New here?', sign_up: 'Register your company', code_title: 'Enter the code', code: '6-digit code', code_sent: 'We sent a code to your phone. It works for 2 minutes.', other: 'Use another account', local: 'Test mode: nothing is really sent. Your code is {code}.', driver: 'This is a driver account. Drivers use the phone app.',
@@ -19,17 +20,26 @@ const words = both({
     reset_title: 'عين كلمة مرور جديدة', reset_hint: 'نرسل رمزا إلى جوال هذا الحساب.', send_code: 'أرسل الرمز', save: 'حفظ كلمة المرور', saved: 'تم حفظ كلمة المرور. سجل الدخول بها.', promise_1: 'شاهد كل شاحنة مباشرة على خريطة واحدة.', promise_2: 'سعر واحد قبل الحجز.', promise_3: 'كل طرد يمسح وكل تسليم يوقع.' },
 });
 
-/** The page around every form before sign-in: the form on a sheet, the road and three promises beside it. */
+const promises = ['promise_1', 'promise_2', 'promise_3'] as const;
+/** The page around every form before sign-in: the form on a sheet, three promises beside it as stops of a trip, and the road behind them. */
 function Door({ title, children, wide }: { title: string; children: ReactNode; wide?: boolean }) {
   const { locale } = useApp(), t = useWords(words);
   return (
-    <div className="grid min-h-dvh grid-rows-[auto_1fr] gap-4 px-4 pb-10 tab:px-6">
+    <div className="grid min-h-dvh grid-rows-[auto_1fr] gap-4 px-4 pb-[20svh] tab:px-6 desk:pb-[14svh]">
+      <Scene />
       <header className="flex items-center justify-between py-4"><span className="flex items-center gap-3"><Logo /><span className="text-heading font-semibold">{brand.name[locale]}</span></span><LanguageButton glass /></header>
       <main className={`mx-auto grid w-full items-center gap-10 self-center desk:grid-cols-[minmax(0,1fr)_auto] ${wide ? 'max-w-6xl' : 'max-w-5xl'}`}>
-        <div aria-hidden className="relative max-desk:hidden">
-          <svg viewBox="0 0 420 420" className="absolute inset-0 h-full w-full overflow-visible"><path d="M14 40C14 190 14 260 14 390" fill="none" className="stroke-route-later" strokeWidth="4" strokeLinecap="round" strokeDasharray="0.1 12" /><path d="M14 40V170" fill="none" className="stroke-accent" strokeWidth="6" strokeLinecap="round" /></svg>
-          <ul className="relative grid gap-16 py-4">{(['promise_1', 'promise_2', 'promise_3'] as const).map((k, n) => <li key={k} className="flex items-start gap-6"><span className={`grid size-7 shrink-0 place-items-center border-4 border-ground ${n ? 'rounded-pill bg-sheet' : 'rounded-small bg-accent'}`} /><span className={`max-w-md text-page ${n ? 'font-light text-ink-soft' : 'font-medium'}`}>{t(k)}</span></li>)}</ul>
-        </div>
+        {/* Each line belongs to its own row and fills it, so it always runs from the middle of one stop to the next. */}
+        <ul aria-hidden className={`max-desk:hidden ${wide ? 'sticky top-24 self-start' : ''}`}>
+          {promises.map((k, n) => (
+            <li key={k} className="flex gap-5">
+              <span className="flex w-5 shrink-0 flex-col items-center">
+                <span className="grid h-9 shrink-0 place-items-center">{n ? <span className="size-5 rounded-pill border-4 border-accent bg-sheet" /> : <svg width="20" height="20"><rect width="20" height="20" rx="5" className="fill-accent" /></svg>}</span>
+                {n < promises.length - 1 && <svg className="h-0 w-1 grow overflow-visible"><line x1="2" x2="2" y1="0" y2="100%" className={n ? 'stroke-route-later' : 'stroke-accent'} strokeWidth="4" strokeLinecap="round" strokeDasharray={n ? '0.1 10' : undefined} /></svg>}
+              </span>
+              <span className={`max-w-md text-balance text-page ${n < promises.length - 1 ? 'pb-14' : ''} ${n ? 'text-ink-soft' : 'font-medium'}`}>{t(k)}</span>
+            </li>))}
+        </ul>
         <section className={`rise mx-auto w-full rounded-card bg-sheet p-6 shadow-sheet tab:p-8 ${wide ? 'max-w-2xl desk:w-2xl' : 'max-w-md desk:w-md'}`}><h1 className="mb-6 text-page font-medium">{title}</h1>{children}</section>
       </main>
     </div>);
