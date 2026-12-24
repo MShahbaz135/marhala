@@ -202,6 +202,19 @@ describe('reading orders', () => {
     expect((await m.carrier.api('get', '/orders?status=assigned')).body.items).toMatchObject([{ id: orderId, plate: m.truck.plate }]);
     expect((await m.carrier.api('get', '/orders?active=true')).body.items).toEqual([]);
   });
+  it('gives the list by page number for the web, and with a cursor for the phone', async () => {
+    await m.trip('assigned', { vehicleCount: 4, items: [] }); await m.book({ items: [] });
+    const list = async (query: string) => { const { body } = await m.shipper.api('get', `/orders?${query}`); return [body.total, body.items.map((o: { number: string }) => Number(o.number.slice(3))), body.nextCursor]; };
+    expect(await list('limit=2&page=1')).toEqual([5, [5, 4], '4']);
+    expect(await list('limit=2&page=2')).toEqual([5, [3, 2], '2']);
+    expect(await list('limit=2&page=3')).toEqual([5, [1], null]);
+    expect(await list('limit=2&page=9')).toEqual([5, [], null]);
+    expect(await list('limit=2&cursor=4')).toEqual([5, [3, 2], '2']);
+    expect(await list(`limit=2&page=1&search=${encodeURIComponent(m.truck.plate)}`)).toEqual([1, [1], null]);
+    expect(await list('limit=2&page=2&status=created')).toEqual([4, [3, 2], null]);
+    expect((await m.carrier.api('get', '/orders?page=1')).body.total).toBe(4);
+    for (const wrong of ['page=0', 'page=1.5', 'page=x']) await m.shipper.api('get', `/orders?${wrong}`, undefined, 400);
+  });
   it('shows the story in time order', async () => {
     const { orderId } = await m.trip('in_transit');
     const { items } = (await m.shipper.api('get', `/orders/${orderId}/timeline`)).body;

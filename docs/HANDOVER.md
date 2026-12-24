@@ -12,7 +12,7 @@ Marhala (temporary name) is a freight platform for Saudi Arabia: shippers book t
 | Real phone: camera, GPS in the background for 8 hours, install on Android | **Not tested. This is the next step** |
 | 7: security test, backup test, pilot customers, app stores, real server | Not started |
 
-Tests on 24 December: 295 API, 35 logic (web and mobile) and 72 browser tests pass, on the owner's Windows PC. The load test with 1,000 trucks passed on Linux and has not been run on Windows. The mobile app has not been started on Windows.
+Tests on 24 December: 298 API, 36 logic (web and mobile) and 76 browser tests pass, on the owner's Windows PC. The load test with 1,000 trucks passed on Linux and has not been run on Windows. The mobile app has not been started on Windows.
 
 ## The owner
 
@@ -65,6 +65,7 @@ Tests on 24 December: 295 API, 35 logic (web and mobile) and 72 browser tests pa
 **Now: small fixes and a nicer look, screen by screen (the owner asked for this before the phone test)**
 - Done: the sign-in, sign-up and forgot pages (moving roads, card, a button that shows the password, six boxes for the code).
 - Done: the dashboard (`apps/web/src/features/home`), design "Widgets": number cards, graphs and rings for 7 days, 8 weeks or 12 months, without a map. Its numbers come from `GET /dashboard/graphs` (`apps/api/src/reports/graphs.ts`). The phone app still uses the old `/dashboard`.
+- Done: the booking list (`apps/web/src/features/bookings/list.tsx`). No price and no vehicle type. Pickup and delivery are two columns, each with the place and its address, two lines at most. It shows the plate, the driver, the pickup date with the time, and pages of 10. The order list has the same pages. `usePages` and `useListAddress` do the work on the web; `GET /orders` gives pages by `page` for the web and by `cursor` for the phone app (`eitherPageOf`). The other lists still have "Show more".
 - Next: the owner chooses the next screen.
 
 **Next**

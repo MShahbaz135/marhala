@@ -1,4 +1,5 @@
 'use client';
+import { useSearchParams } from 'next/navigation';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import useSWR, { mutate, SWRConfig, type SWRConfiguration } from 'swr';
 import useSWRInfinite from 'swr/infinite';
@@ -37,6 +38,32 @@ export function useList<P extends Path>(path: P | null, params: Params = {}, pag
     (url: string) => api.get(url as P) as Promise<Page>, { shouldRetryOnError: false, revalidateAll: true, keepPreviousData: true });
   const old = swr.error && !kept(`$inf$${path && urlOf(path, { ...params, limit: pageSize })}`), pages = old ? undefined : swr.data, last = pages?.at(-1);
   return { items: pages?.flatMap((p) => p.items), error: swr.error, more: !!last?.nextCursor, loadingMore: swr.isValidating && !!swr.data && swr.data.length < swr.size, loadMore: () => { void swr.setSize((n) => n + 1); }, reload: () => swr.mutate() };
+}
+const lists = new Map<string, string>();
+/** The address of a list as it was last seen, for the back arrow of a record: page, filter and search stay. */
+export const listAt = (path: string) => path + (lists.get(path) ?? '');
+/** What a list with page numbers shows now: `filter`, `search` and `page`. They live in the address, so Back and a reload show the same rows. */
+export function useListAddress() {
+  const address = useSearchParams(), query = address.size ? `?${address}` : '', search = address.get('q') ?? '', filter = address.get('filter') ?? '', page = Math.max(1, Math.floor(Number(address.get('page')) || 1));
+  const [q, setQ] = useState(search), typed = useCalm(q), known = useRef(search);
+  const go = (change: Partial<Record<'q' | 'filter' | 'page', string>>) => {
+    const next = new URLSearchParams(window.location.search);
+    for (const [k, v] of Object.entries(change)) if (v) next.set(k, v); else next.delete(k);
+    window.history.replaceState(null, '', next.size ? `?${next}` : window.location.pathname);
+  };
+  useEffect(() => { if (typed !== known.current) { known.current = typed; go({ q: typed, page: '' }); } }, [typed]);
+  useEffect(() => { lists.set(window.location.pathname, query); }, [query]);
+  // A press on the menu empties the address, and then the search box too.
+  useEffect(() => { if (search !== known.current) { known.current = search; setQ(search); } }, [search]);
+  return { page, filter, search, q, setQ, setFilter: (v: string) => go({ filter: v, page: '' }), setPage: (n: number) => go({ page: n > 1 ? String(n) : '' }) };
+}
+type Numbered = { [P in Path]: Answer<P> extends { items: unknown[]; total: number } ? P : never }[Path];
+/** A list with page numbers, for `Table`. The old rows stay until the new page is there. */
+export function usePages<P extends Numbered>(path: P, params: Params, page: number, onPage: (n: number) => void, pageSize = 10) {
+  const swr = useGet(path, { ...params, page, limit: pageSize }), data = swr.data as { items: Item<P>[]; total: number } | undefined, pages = data && Math.max(1, Math.ceil(data.total / pageSize));
+  const gone = !swr.isLoading && !!pages && page > pages; // the last rows of this page are gone, or somebody typed a high number
+  useEffect(() => { if (gone) onPage(pages); }, [gone]);
+  return { items: gone ? undefined : data?.items, error: swr.error, reload: () => { void swr.mutate(); }, busy: swr.isLoading, pager: data && pages && !gone ? { page, pages, pageSize, total: data.total, onPage } : undefined };
 }
 /** After a change: load every open list and page again that starts with one of these paths. */
 export const refresh = (...starts: string[]) => {

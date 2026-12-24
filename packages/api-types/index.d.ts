@@ -92,7 +92,7 @@ export interface paths {
         };
         /**
          * My bookings
-         * @description Shippers see their own, carriers the ones they accepted, staff all of them. Newest first.
+         * @description Shippers see their own, carriers the ones they accepted, staff all of them. Newest first, with page numbers.
          */
         get: operations["bookings_list"];
         put?: never;
@@ -228,7 +228,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** My orders, newest first */
+        /**
+         * My orders, newest first
+         * @description Read on with `cursor`, or ask for one page with `page`.
+         */
         get: operations["orders_list"];
         put?: never;
         post?: never;
@@ -2129,6 +2132,83 @@ export interface components {
                     kind: "pickup" | "delivery";
                     cityId: number;
                     name: string;
+                    address: string;
+                }[];
+                /** @description Only the trucks that have a driver, so there can be fewer than `vehicleCount` */
+                trucks: {
+                    plate: string;
+                    driverName: string;
+                }[];
+            }[];
+            /** @description Rows on all pages together */
+            total: number;
+        };
+        OpenBookingPageDto: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                /** @example RFB-1042 */
+                number: string;
+                /** @enum {string} */
+                status: "needs_price" | "open" | "accepted" | "in_progress" | "completed" | "cancelled";
+                /** @enum {string} */
+                visibility: "all" | "approved" | "groups" | "chosen";
+                shipper: {
+                    /** Format: uuid */
+                    id: string;
+                    nameEn: string;
+                    nameAr: string;
+                };
+                carrier: {
+                    /** Format: uuid */
+                    id: string;
+                    nameEn: string;
+                    nameAr: string;
+                } | null;
+                /** @enum {string} */
+                vehicleType: "flatbed" | "curtain" | "box" | "reefer" | "lowbed" | "pickup";
+                vehicleCount: number;
+                goodsDescription: string;
+                weightKg: number;
+                isUrgent: boolean;
+                /**
+                 * Format: date-time
+                 * @example 2026-12-23T08:00:00.000Z
+                 */
+                pickupAt: string;
+                /**
+                 * Format: date-time
+                 * @example 2026-12-23T08:00:00.000Z
+                 */
+                closesAt: string;
+                /**
+                 * Format: date-time
+                 * @example 2026-12-23T08:00:00.000Z
+                 */
+                deliverBy: string | null;
+                /**
+                 * Format: date-time
+                 * @example 2026-12-23T08:00:00.000Z
+                 */
+                createdAt: string;
+                price: {
+                    /** @description What the carrier receives. Hidden from shippers */
+                    carrierHalalas: number | null;
+                    /** @description Staff only */
+                    marginHalalas: number | null;
+                    /** @description What the shipper pays before VAT. Hidden from carriers */
+                    freightHalalas: number | null;
+                    /** @description Money in halalas. 2450 means SAR 24.50 */
+                    vatHalalas: number | null;
+                    /** @description Money in halalas. 2450 means SAR 24.50 */
+                    totalHalalas: number | null;
+                };
+                stops: {
+                    /** @enum {string} */
+                    kind: "pickup" | "delivery";
+                    cityId: number;
+                    name: string;
+                    address: string;
                 }[];
             }[];
             nextCursor: string | null;
@@ -2169,6 +2249,8 @@ export interface components {
                 completedAt: string | null;
             }[];
             nextCursor: string | null;
+            /** @description Rows on all pages together */
+            total: number;
         };
         OrderDto: {
             /** Format: uuid */
@@ -4361,8 +4443,7 @@ export interface operations {
     bookings_list: {
         parameters: {
             query?: {
-                /** @description `nextCursor` from the previous page */
-                cursor?: string;
+                page?: number;
                 limit?: number;
                 status?: "needs_price" | "open" | "accepted" | "in_progress" | "completed" | "cancelled";
                 /** @description Booking number, goods or place */
@@ -4496,7 +4577,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BookingPageDto"];
+                    "application/json": components["schemas"]["OpenBookingPageDto"];
                 };
             };
             /** @description `company_not_approved`: Your company is waiting for approval. */
@@ -4689,6 +4770,8 @@ export interface operations {
                 /** @description `nextCursor` from the previous page */
                 cursor?: string;
                 limit?: number;
+                /** @description A page by its number, instead of `cursor` */
+                page?: number;
                 status?: "created" | "assigned" | "driver_accepted" | "loading" | "in_transit" | "delivered" | "partly_delivered" | "not_delivered" | "cancelled";
                 /** @description Only trips on the road */
                 active?: string;

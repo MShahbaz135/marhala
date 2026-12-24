@@ -25,6 +25,11 @@ export const Phone = ({ number }: { number: string | null | undefined }) => numb
 export function Way({ from, to, stops }: { from: string; to: string; stops?: number }) {
   return <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2">{from}<Icon name="next" size={16} className="text-ink-faint" />{!!stops && stops > 2 && <><span className="rounded-pill bg-control px-2 text-tiny">+{stops - 2}</span><Icon name="next" size={16} className="text-ink-faint" /></>}{to}</span>;
 }
+/** One end of a route in a list: the name of the place, and its address below. Each takes two lines at most and then ends with "…"; the page behind the row has all of it. */
+export function Place({ name, address, more = 0 }: { name: string; address: string; more?: number }) {
+  const t = useWords(common);
+  return <span className="grid min-w-0 justify-items-start max-tab:justify-items-end tab:max-w-52 tab:min-w-24"><span dir="auto" className="line-clamp-2 text-start wrap-anywhere">{name}</span><span dir="auto" className="line-clamp-2 text-start text-small wrap-anywhere text-ink-soft">{address}</span>{more > 0 && <span className="text-small text-ink-soft">{t('more_stops', { n: more })}</span>}</span>;
+}
 
 export type RailStop = { id: string; seq: number; kind: 'pickup' | 'delivery'; name: string; status: string; note?: ReactNode; side?: ReactNode };
 /** The stops of an order from top to bottom. Square = pickup, circle = delivery, filled = done, crossed = failed. */

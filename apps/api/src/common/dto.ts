@@ -30,6 +30,13 @@ export const pageQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 export const pageOf = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), nextCursor: z.string().nullable() });
+const total = z.int().describe('Rows on all pages together');
+export const pageNumber = z.coerce.number().int().min(1).max(100_000);
+/** For a list with page numbers. The other lists use a cursor and "Show more". */
+export const numberedQuery = z.object({ page: pageNumber.default(1), limit: pageQuery.shape.limit });
+export const numberedPageOf = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), total });
+/** Both ways: the phone app reads on with the cursor, the web asks for a page by its number. */
+export const eitherPageOf = <T extends z.ZodType>(item: T) => pageOf(item).extend({ total });
 export class OkDto extends createZodDto(z.object({ ok: z.literal(true) })) {}
 export class ErrorDto extends createZodDto(z.object({
   code: z.string().meta({ example: 'validation' }), message: z.string().describe('In English or Arabic, by Accept-Language'), details: z.unknown().optional(),

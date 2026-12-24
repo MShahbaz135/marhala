@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api } from '@/lib/api';
-import { can, groupOf, refresh, useAction, useApp, useGet, useMe, useName, useNow, useWords } from '@/lib/app';
+import { can, groupOf, listAt, refresh, useAction, useApp, useGet, useMe, useName, useNow, useWords } from '@/lib/app';
 import { common, vehicleTypes } from '@/lib/words';
 import { BookingTag, Button, ButtonLink, Code, Confirm, Facts, Form, Loaded, Money, Notice, OrderTag, Page, Panel, Phone, Sheet, Split, StopList, Table, Tag, TextField, toast } from '@/ui';
 import { Accept } from '../browse/accept';
@@ -10,12 +10,12 @@ import { words } from './words';
 export function BookingPage({ id }: { id: string }) {
   const { base, f } = useApp(), t = useWords(words), c = useWords(common), vt = useWords(vehicleTypes), name = useName(), now = useNow(30_000), booking = useGet('/bookings/{id}', { id }, { refreshInterval: 20_000 }), me = useMe().data, [cancel, setCancel] = useState(false), [pricing, setPricing] = useState(false);
   const b = booking.data;
-  if (!b || !me) return <Page title={t('title')} back={`${base}/bookings`}><Loaded of={booking}>{() => null}</Loaded></Page>;
+  if (!b || !me) return <Page title={t('title')} back={listAt(`${base}/bookings`)}><Loaded of={booking}>{() => null}</Loaded></Page>;
   const group = groupOf(me), p = b.price, open = b.status === 'open' && Date.parse(b.closesAt) > now, started = b.orders.some((o) => !['created', 'assigned', 'driver_accepted', ...(group === 'staff' ? ['loading'] : [])].includes(o.status));
   const mayCancel = !['cancelled', 'completed'].includes(b.status) && !started && (group === 'shipper' || (group === 'staff' && can(me, 'bookings')));
   const product = (i: (typeof b.items)[number]) => name(i);
   return (
-    <Page back={`${base}/bookings`} title={<span className="flex flex-wrap items-center gap-x-4 gap-y-2"><Code>{b.number}</Code><BookingTag status={b.status} />{b.isUrgent && <Tag kind="warn">{t('urgent')}</Tag>}</span>}
+    <Page back={listAt(`${base}/bookings`)} title={<span className="flex flex-wrap items-center gap-x-4 gap-y-2"><Code>{b.number}</Code><BookingTag status={b.status} />{b.isUrgent && <Tag kind="warn">{t('urgent')}</Tag>}</span>}
       actions={<>{group === 'carrier' && open && !b.carrier && p.carrierHalalas !== null && <Accept id={b.id} number={b.number} money={f.money(p.carrierHalalas)} onGone={(m) => toast(m)} />}{group === 'shipper' && <ButtonLink icon="copy" href={`${base}/bookings/new?copy=${b.id}`}>{t('copy')}</ButtonLink>}{mayCancel && <Button look="danger" onClick={() => setCancel(true)}>{t('cancel')}</Button>}</>}>
       {b.status === 'needs_price' && <Notice kind="warn" action={group === 'staff' && can(me, 'pricing') && <Button small look="ink" onClick={() => setPricing(true)}>{t('set_price')}</Button>}>{t('waiting_price')}</Notice>}
       {b.status === 'open' && !open && <Notice kind="warn">{t('closed')}</Notice>}
