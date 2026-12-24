@@ -108,7 +108,8 @@ Tests use their own databases (`freight_test`, `freight_e2e_test`, `freight_load
 | `packages/api-types` | Types of every API, made by `pnpm openapi` |
 | `docs/DESIGN.md` | **The approved design rule** for web, mobile and papers |
 | `docs` | The API file and the task briefs |
-| `AGENTS.md` | Rules for every AI agent that works on this code |
+| `docs/HANDOVER.md` | **Where the work stands, decisions, known traps and open points** |
+| `AGENTS.md` | Rules for every AI agent that works on this code. `CLAUDE.md` loads it in Claude Code |
 
 ### Change the brand
 

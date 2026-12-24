@@ -1,0 +1,97 @@
+# Handover
+
+Last change: 24 December 2026. **Start here, then read `AGENTS.md` (rules) and `docs/DESIGN.md` (design rule).** `README.md` says how to start the project and which commands exist.
+
+## Where we are
+
+Marhala (temporary name) is a freight platform for Saudi Arabia: shippers book trucks, carriers accept, drivers deliver, everyone follows the truck on a live map. Web, mobile app, API and database are built and work on one computer. Nothing is online yet.
+
+| Phase of the plan | State |
+|---|---|
+| 0 to 6: accounts, companies, fleet, places, products, prices, bookings, driver trip, live tracking, several stops, returns, invoices, reports, staff tools, carrier mode on the phone | Built and tested on a computer |
+| Real phone: camera, GPS in the background for 8 hours, install on Android | **Not tested. This is the next step** |
+| 7: security test, backup test, pilot customers, app stores, real server | Not started |
+
+Tests on 24 December: 291 API, 33 logic (web and mobile) and 67 browser tests pass, and the load test with 1,000 trucks passes. They ran on Linux. On the owner's Windows PC, install, database, demo data, API build and web app work. The mobile app and the tests have not been run there.
+
+## The owner
+
+- One developer who is learning. English is his second language: **use short, simple sentences**, give exact commands for PowerShell, one per line, and say honestly what is not tested.
+- His PC: Windows, folder `D:\Project\My Projects\marhala`, no Docker (virtualization is off), little free disk space.
+- He wants the cheapest way to use agents: a strong model leads and reviews, a cheaper model writes most code, one agent tests as QA. The briefs of that work are in `docs/briefs`.
+
+## Decisions of the owner (do not change them without asking)
+
+- An entirely new project. Never touch, connect to or copy from his other project "Dilgo". No old users or data are imported.
+- The design "Open sky" is final for web and mobile. New screens need no approval if they follow `docs/DESIGN.md`.
+- Every order card shows the order number and the **current event**. No Late, On time or No signal.
+- Name, logo, colours and font must stay easy to change (`packages/brand`).
+- Fixed price now. Leave room for bidding later.
+- English and Arabic, left to right and right to left.
+- GPS: a point every 30 seconds while driving, kept for 90 days. The web map moves without a refresh.
+- SMS, email and push are dummies. Do not connect a real service, and never use the one from Dilgo.
+- Maps: the built-in map for now. Google Maps is allowed later, only with daily limits so that there is no bill.
+- Payment, insurance and ratings come after the first release.
+- Everything runs locally. No real server until he asks.
+
+## How it is built
+
+`README.md` has the folder list. The important ideas:
+
+- **API** (`apps/api`): NestJS, Drizzle, PostgreSQL. A second process, the worker, saves GPS points from a Redis stream and finds arrivals. Live changes go to browsers through Socket.IO (`/live`).
+- **Web** (`apps/web`): Next.js and Tailwind. `src/ui` has all shared parts, `src/lib/app.tsx` has reading, lists, saving and `refresh()`.
+- **Mobile** (`apps/mobile`): Expo. The driver's work is saved in `src/lib/outbox.ts` first and sent later, so it works without internet. `src/lib/trip.ts` decides the next step. Files that end in `.web.ts` are only for the browser version.
+- **Types**: `pnpm openapi` writes `docs/openapi.json` and `packages/api-types`. Run it after every API change.
+- **Database change**: edit `apps/api/src/db/schema.ts`, run `pnpm --filter @freight/api db:generate`, and never edit an old file in `drizzle/`.
+- **Texts**: beside each feature in `words.ts`, always English and Arabic. Field messages of the server also need Arabic in `src/common/problems.ts`; a test finds missing ones. Counted words use `{n|package|packages}`.
+
+## Traps we already met
+
+1. **`Cannot find module '../lightningcss.win32-x64-msvc.node'` on Windows.** `pnpm install` skipped three Windows packages without a message. On this PC they were put into `node_modules` by hand (`lightningcss-win32-x64-msvc`, `@expo/modules-macros-win32-x64`, `@noxcturnal/noxcturnal-win32-x64-msvc`). `scripts/missing-packages.mjs` now names them if it happens again. If `node_modules` is deleted, run `pnpm install` again and watch for that message.
+2. **Redis on Windows** is `scripts/local-redis.mjs`, a small replacement for development. A new Redis command must be added there too. A real server needs real Redis.
+3. **The project folder was lost once** (24 December) with its Git history. There is no online copy unless the owner made one. Remind him to push to a private repository.
+4. `refresh('/orders')` must also reach endless lists. SWR hides their keys, so `refresh` reads them itself.
+5. After "Sign in as", a reload returns staff to their own account on purpose. The token is never stored.
+6. Never put a React hook after an early `return` in `features/shell/shell.tsx`. The production build shows only an empty error page.
+7. Tests that send GPS points need times later than the demo points, and no jump faster than a truck can drive.
+8. Run the load test alone. Other work on the same computer makes it fail.
+9. PostgreSQL refuses to start for the Linux user `root`.
+10. The browser tests use a second, invented brand and their own database. A brand name typed by hand makes them fail.
+
+## Open points
+
+**Next**
+1. Start the mobile app on a real Android phone (`README.md`, "On a real phone") and do one full trip: scan with the camera, photo, signature, no internet for a while, screen off while driving.
+2. Run `pnpm test:all` on the Windows PC.
+
+**Fixed, but not checked again by QA**
+- The Finish button of the driver says what is missing; a closed or taken booking is told once; short Arabic tab name; the waiting page of a new company looks again by itself; a wrong file in CSV import is named.
+- The sign-in page no longer repeats an internal key (24 December).
+
+**Never tested**
+- Pinch zoom on the phone map, English at 360 px on the carrier screens, saving a changed role of a colleague, an iPhone.
+
+**Known and accepted for now**
+- Leaving the new booking form loses what was typed.
+- Uploaded files are in a local folder (`apps/api/storage`). A real server needs file storage.
+- `com.example.freight` in `apps/mobile/app.config.ts` must change before a store release.
+- Legal name, support email and support phone in `packages/brand/src/identity.ts` are examples.
+
+**Before a real server**
+- Real SMS, email and push in `apps/api/src/notifications/messenger.ts`, security test, backup and restore test, Arabic review by a native speaker, and a check of the invoice against the Saudi e-invoicing rules (not done).
+
+## Before you say that something is finished
+
+```powershell
+pnpm typecheck
+pnpm design:check
+pnpm test
+pnpm test:browser
+```
+
+Then update this file: the date, the state, new traps, and open points. Keep it short.
+
+## Documents of the owner (only he can open them)
+
+- Plan: https://claude.ai/artifact/Nc35ZYLDFHXN5pjwE3zaV7
+- Design: https://claude.ai/artifact/18FxrHYNErsvykYNWJ1ccX

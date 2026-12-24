@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, statfsSync } from 'node:fs';
 import { connect } from 'node:net';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { missingPackages } from './missing-packages.mjs';
 import { oldFiles } from './remove-old-version.mjs';
 import { findPostgres, hasLocalData, startPostgres, startRedis, stopServices } from './local-services.mjs';
 
@@ -18,6 +19,8 @@ const answers = (url) => new Promise((done) => { const { hostname, port } = new 
 if (Number(process.versions.node.split('.')[0]) < 22) stop(`This project needs Node.js 22 or newer. You have ${process.versions.node}.`, 'Install it from https://nodejs.org, open a new window and run this again.');
 if (oldFiles().length) stop('Files of the old version are still here, and they clash with the new pages. Run:  pnpm remove:old', 'They stay in Git on the branch main.');
 if (!existsSync('apps/api/node_modules') || !existsSync('apps/web/node_modules') || !existsSync('apps/mobile/node_modules')) stop('The packages are not installed. Run:  pnpm install');
+const missing = missingPackages();
+if (missing.length) stop(`pnpm could not download these Windows files: ${missing.join(', ')}`, 'Check the internet connection and the free disk space, then run:', '  Remove-Item -Recurse -Force node_modules', '  pnpm install');
 if (!existsSync('.env')) { copyFileSync('.env.example', '.env'); console.log('Created .env'); }
 process.loadEnvFile('.env');
 

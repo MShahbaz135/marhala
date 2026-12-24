@@ -52,8 +52,8 @@ export function Login() {
   if (challenge) return (
     <Door title={t('code_title')}>
       <Form error={second.error} onSubmit={() => { void second.go(code); }}>
-        <p className="text-ink-soft">{t('code_sent')}</p><LocalCode key={challenge} login={login} />
-        <TextField key={challenge} label={t('code')} name="code" ltr inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/\D/g, ''))} />
+        <p className="text-ink-soft">{t('code_sent')}</p><LocalCode key={`shown ${challenge}`} login={login} />
+        <TextField key={`typed ${challenge}`} label={t('code')} name="code" ltr inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/\D/g, ''))} />
         <Button type="submit" look="main" full busy={second.busy}>{t('sign_in')}</Button>
         <Button look="plain" onClick={() => { setChallenge(null); second.clear(); }}>{t('other')}</Button>
       </Form>

@@ -1,5 +1,7 @@
 # Rules for every AI agent in this repository
 
+**Read `docs/HANDOVER.md` first.** It says where the work stands, what the owner decided and what is open. Update it when you finish.
+
 This is a new freight platform. The working name is Marhala, but the code name is `freight`.
 
 ## Never
