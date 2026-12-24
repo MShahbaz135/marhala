@@ -26,6 +26,23 @@ test.describe('signing in', () => {
     await signIn(page, '+966533334444', 'a long password'); await page.goto('/en/home');
     await expect(page.getByRole('heading', { name: 'Our team checks your company' })).toBeVisible(); await expect(page.getByRole('link', { name: 'Find work' })).toHaveCount(0);
   });
+  test('the line between the three promises runs through the middle of their marks', async ({ page }) => {
+    for (const lang of ['en', 'ar']) for (const width of [1100, 1440, 1900]) for (const path of ['login', 'sign-up']) {
+      await page.setViewportSize({ width, height: 900 }); await page.goto(`/${lang}/${path}`); await ready(page);
+      const rows = await page.locator('main ul > li').evaluateAll((all) => all.map((li) => {
+        const box = (e: Element) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, top: r.top, bottom: r.bottom }; };
+        const [mark, line] = li.children[0]!.children, l = line?.querySelector('line');
+        return { mark: box(mark!.children[0]!), line: line && l ? { x: box(line).x, top: box(line).top, bottom: box(line).bottom } : null };
+      }));
+      expect(rows).toHaveLength(3);
+      rows.slice(0, 2).forEach(({ mark, line }, n) => {
+        const at = `${lang}/${path} at ${width}, line ${n + 1}`, next = rows[n + 1]!.mark;
+        expect(Math.abs(line!.x - mark.x), at).toBeLessThan(1); expect(Math.abs(next.x - mark.x), at).toBeLessThan(1);
+        expect(line!.top - mark.bottom, at).toBeGreaterThan(0); expect(line!.top - mark.bottom, at).toBeLessThan(12);
+        expect(next.top - line!.bottom, at).toBeGreaterThan(0); expect(next.top - line!.bottom, at).toBeLessThan(12);
+      });
+    }
+  });
   for (const path of ['login', 'sign-up', 'forgot']) test(`${path} follows the rules in both languages`, async ({ page }) => { for (const lang of ['en', 'ar']) await checkScreen(page, `/${lang}/${path}`); });
 });
 

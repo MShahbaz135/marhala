@@ -24,6 +24,7 @@ Tests on 24 December: 291 API, 33 logic (web and mobile) and 67 browser tests pa
 
 - An entirely new project. Never touch, connect to or copy from his other project "Dilgo". No old users or data are imported.
 - The design "Open sky" is final for web and mobile. New screens need no approval if they follow `docs/DESIGN.md`.
+- The pages before sign-in have a drawn picture of a truck on a road (24 December). It is the only picture in the product: see "Picture" in `docs/DESIGN.md`.
 - Every order card shows the order number and the **current event**. No Late, On time or No signal.
 - Name, logo, colours and font must stay easy to change (`packages/brand`).
 - Fixed price now. Leave room for bidding later.
@@ -59,6 +60,10 @@ Tests on 24 December: 291 API, 33 logic (web and mobile) and 67 browser tests pa
 10. The browser tests use a second, invented brand and their own database. A brand name typed by hand makes them fail.
 
 ## Open points
+
+**Now: small fixes and a nicer look, screen by screen (the owner asked for this before the phone test)**
+- Done: the sign-in, sign-up and forgot pages (straight line between the promises, picture behind the form).
+- The owner names the next screen.
 
 **Next**
 1. Start the mobile app on a real Android phone (`README.md`, "On a real phone") and do one full trip: scan with the camera, photo, signature, no internet for a while, screen off while driving.

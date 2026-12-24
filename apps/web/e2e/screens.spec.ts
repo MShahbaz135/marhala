@@ -147,6 +147,7 @@ test('staff sign in as a shipper and come back', async ({ page }) => {
   await signIn(page, PEOPLE.staff);
   await open(page, 'users');
   await page.getByRole('searchbox').fill('Reem');
+  await expect(page.getByRole('button', { name: 'Sign in as' })).toHaveCount(1); // the search waits a moment before it filters
   await page.getByRole('button', { name: 'Sign in as' }).click();
   await dialog(page).getByLabel('Reason').fill('Helping with a booking');
   await dialog(page).getByRole('button', { name: 'Sign in as' }).click();
