@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { api, Answer, openFile } from '@/lib/api';
-import { can, groupOf, Me, refresh, useAction, useApp, useGet, useMe, useName, useWords } from '@/lib/app';
+import { can, groupOf, listAt, Me, refresh, useAction, useApp, useGet, useMe, useName, useWords } from '@/lib/app';
 import { common, packageStates, vehicleTypes } from '@/lib/words';
 import { Button, ButtonLink, Choice, Code, Empty, EventTag, Facts, Form, Loaded, Money, Notice, OrderTag, Page, Panel, Phone, Photo, Sheet, Split, StopList, Table, Tag, TextField, TextLink, toast, Way } from '@/ui';
 import { words } from './words';
@@ -9,7 +9,7 @@ import { words } from './words';
 type Order = Answer<'/orders/{id}'>;
 export function OrderPage({ id }: { id: string }) {
   const order = useGet('/orders/{id}', { id }, { refreshInterval: 20_000 }), me = useMe(), { base } = useApp(), t = useWords(words);
-  if (!order.data || !me.data) return <Page title={t('title')} back={`${base}/orders`}><Loaded of={order}>{() => null}</Loaded></Page>;
+  if (!order.data || !me.data) return <Page title={t('title')} back={listAt(`${base}/orders`)}><Loaded of={order}>{() => null}</Loaded></Page>;
   return <Detail o={order.data} me={me.data} />;
 }
 function Detail({ o, me }: { o: Order; me: Me }) {
@@ -18,7 +18,7 @@ function Detail({ o, me }: { o: Order; me: Me }) {
   const active = ['driver_accepted', 'loading', 'in_transit'].includes(o.status), canAssign = group === 'carrier' && ['created', 'assigned', 'driver_accepted'].includes(o.status) && o.kind === 'delivery', delivered = o.packages.filter((p) => p.deliveryStatus === 'delivered').length;
   const paper = (file: string) => { openFile(`/orders/${o.id}/${file}.pdf`).catch(toast); };
   return (
-    <Page back={`${base}/orders`} title={<span className="flex flex-wrap items-center gap-x-4 gap-y-1"><Code>{o.number}</Code>{o.parentOrder && <span className="text-lead font-normal text-ink-soft">{c('return_of', { order: o.parentOrder.number })}</span>}{active ? <EventTag big type={o.event.type} /> : <OrderTag big status={o.status} />}</span>}
+    <Page back={listAt(`${base}/orders`)} title={<span className="flex flex-wrap items-center gap-x-4 gap-y-1"><Code>{o.number}</Code>{o.parentOrder && <span className="text-lead font-normal text-ink-soft">{c('return_of', { order: o.parentOrder.number })}</span>}{active ? <EventTag big type={o.event.type} /> : <OrderTag big status={o.status} />}</span>}
       actions={<>{active && <ButtonLink icon="map" href={`${base}/tracking?order=${o.id}`}>{t('map')}</ButtonLink>}{canAssign && <Button look="main" icon="truck" onClick={() => setAssign(true)}>{t(o.driver ? 'reassign' : 'assign')}</Button>}</>}>
       {o.returnOrder && <Notice kind="warn" action={<TextLink href={`${base}/orders/${o.returnOrder.id}`}>{t('open_order')}</TextLink>}>{t('has_return', { order: o.returnOrder.number })}</Notice>}
       {o.parentOrder && <Notice action={<TextLink href={`${base}/orders/${o.parentOrder.id}`}>{t('open_order')}</TextLink>}>{t('is_return', { order: o.parentOrder.number })}</Notice>}

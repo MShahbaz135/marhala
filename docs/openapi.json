@@ -333,17 +333,18 @@
         ]
       },
       "get": {
-        "description": "Shippers see their own, carriers the ones they accepted, staff all of them. Newest first.",
+        "description": "Shippers see their own, carriers the ones they accepted, staff all of them. Newest first, with page numbers.",
         "operationId": "bookings_list",
         "parameters": [
           {
-            "name": "cursor",
+            "name": "page",
             "required": false,
             "in": "query",
-            "description": "`nextCursor` from the previous page",
             "schema": {
-              "maxLength": 100,
-              "type": "string"
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "type": "integer"
             }
           },
           {
@@ -545,7 +546,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BookingPageDto"
+                  "$ref": "#/components/schemas/OpenBookingPageDto"
                 }
               }
             }
@@ -867,6 +868,7 @@
     },
     "/v1/orders": {
       "get": {
+        "description": "Read on with `cursor`, or ask for one page with `page`.",
         "operationId": "orders_list",
         "parameters": [
           {
@@ -887,6 +889,17 @@
               "minimum": 1,
               "maximum": 100,
               "default": 25,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "A page by its number, instead of `cursor`",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
               "type": "integer"
             }
           },
@@ -8799,12 +8812,281 @@
                       },
                       "name": {
                         "type": "string"
+                      },
+                      "address": {
+                        "type": "string"
                       }
                     },
                     "required": [
                       "kind",
                       "cityId",
-                      "name"
+                      "name",
+                      "address"
+                    ]
+                  }
+                },
+                "trucks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "plate": {
+                        "type": "string"
+                      },
+                      "driverName": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "plate",
+                      "driverName"
+                    ]
+                  },
+                  "description": "Only the trucks that have a driver, so there can be fewer than `vehicleCount`"
+                }
+              },
+              "required": [
+                "id",
+                "number",
+                "status",
+                "visibility",
+                "shipper",
+                "carrier",
+                "vehicleType",
+                "vehicleCount",
+                "goodsDescription",
+                "weightKg",
+                "isUrgent",
+                "pickupAt",
+                "closesAt",
+                "deliverBy",
+                "createdAt",
+                "price",
+                "stops",
+                "trucks"
+              ]
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Rows on all pages together"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ]
+      },
+      "OpenBookingPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "number": {
+                  "type": "string",
+                  "example": "RFB-1042"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "needs_price",
+                    "open",
+                    "accepted",
+                    "in_progress",
+                    "completed",
+                    "cancelled"
+                  ]
+                },
+                "visibility": {
+                  "type": "string",
+                  "enum": [
+                    "all",
+                    "approved",
+                    "groups",
+                    "chosen"
+                  ]
+                },
+                "shipper": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "nameEn": {
+                      "type": "string"
+                    },
+                    "nameAr": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "nameEn",
+                    "nameAr"
+                  ]
+                },
+                "carrier": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "nameEn": {
+                      "type": "string"
+                    },
+                    "nameAr": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "nameEn",
+                    "nameAr"
+                  ],
+                  "nullable": true
+                },
+                "vehicleType": {
+                  "type": "string",
+                  "enum": [
+                    "flatbed",
+                    "curtain",
+                    "box",
+                    "reefer",
+                    "lowbed",
+                    "pickup"
+                  ]
+                },
+                "vehicleCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "goodsDescription": {
+                  "type": "string"
+                },
+                "weightKg": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "isUrgent": {
+                  "type": "boolean"
+                },
+                "pickupAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "example": "2026-12-23T08:00:00.000Z"
+                },
+                "closesAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "example": "2026-12-23T08:00:00.000Z"
+                },
+                "deliverBy": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "example": "2026-12-23T08:00:00.000Z",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "example": "2026-12-23T08:00:00.000Z"
+                },
+                "price": {
+                  "type": "object",
+                  "properties": {
+                    "carrierHalalas": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000000000000,
+                      "description": "What the carrier receives. Hidden from shippers",
+                      "nullable": true
+                    },
+                    "marginHalalas": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000000000000,
+                      "description": "Staff only",
+                      "nullable": true
+                    },
+                    "freightHalalas": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000000000000,
+                      "description": "What the shipper pays before VAT. Hidden from carriers",
+                      "nullable": true
+                    },
+                    "vatHalalas": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000000000000,
+                      "description": "Money in halalas. 2450 means SAR 24.50",
+                      "nullable": true
+                    },
+                    "totalHalalas": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000000000000,
+                      "description": "Money in halalas. 2450 means SAR 24.50",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "carrierHalalas",
+                    "marginHalalas",
+                    "freightHalalas",
+                    "vatHalalas",
+                    "totalHalalas"
+                  ]
+                },
+                "stops": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "pickup",
+                          "delivery"
+                        ]
+                      },
+                      "cityId": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "address": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "cityId",
+                      "name",
+                      "address"
                     ]
                   }
                 }
@@ -8965,11 +9247,18 @@
           "nextCursor": {
             "type": "string",
             "nullable": true
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Rows on all pages together"
           }
         },
         "required": [
           "items",
-          "nextCursor"
+          "nextCursor",
+          "total"
         ]
       },
       "OrderDto": {

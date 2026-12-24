@@ -2,12 +2,13 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { ApiError } from '@/lib/api';
-import { useWords } from '@/lib/app';
+import { useApp, useWords } from '@/lib/app';
 import { both } from '@/lib/i18n';
-import { Button, Skeleton } from './basic';
+import { Button, IconButton, Skeleton } from './basic';
 import { Icon, IconName } from './icon';
+import { pagesShown } from './pages';
 
-const words = both({ en: { more: 'Show more', again: 'Try again', back: 'Back', loading: 'Loading' }, ar: { more: 'عرض المزيد', again: 'حاول مرة أخرى', back: 'رجوع', loading: 'جار التحميل' } });
+const words = both({ en: { more: 'Show more', again: 'Try again', back: 'Back', loading: 'Loading', pages: 'Pages', before: 'Previous page', after: 'Next page', page_n: 'Page {n}', page_of: 'Page {n} of {all}', rows: '{from} to {to} of {all}' }, ar: { more: 'عرض المزيد', again: 'حاول مرة أخرى', back: 'رجوع', loading: 'جار التحميل', pages: 'الصفحات', before: 'الصفحة السابقة', after: 'الصفحة التالية', page_n: 'الصفحة {n}', page_of: 'الصفحة {n} من {all}', rows: '{from} إلى {to} من {all}' } });
 
 /** Every page: one title, its actions at the end, and an optional way back. */
 export function Page({ title, back, actions, tools, children, narrow }: { title: ReactNode; back?: string; actions?: ReactNode; tools?: ReactNode; children: ReactNode; narrow?: boolean }) {
@@ -32,7 +33,8 @@ export function Sheet({ title, actions, children, flush, className = '' }: { tit
     </section>);
 }
 export type Column<R> = { title: string; cell: (r: R) => ReactNode; /** numbers and money stand at the end */ end?: boolean; /** hidden on a phone when it is not needed there */ wide?: boolean; /** hidden on a tablet, where a row has less room than on a phone */ roomy?: boolean; /** the main text of the row, without a label on a phone */ main?: boolean; width?: string };
-type List<R> = { items: R[] | undefined; error?: ApiError; more?: boolean; loadingMore?: boolean; loadMore?: () => void; reload?: () => void };
+type Pages = { page: number; pages: number; pageSize: number; total: number; onPage: (n: number) => void };
+type List<R> = { items: R[] | undefined; error?: ApiError; more?: boolean; loadingMore?: boolean; loadMore?: () => void; reload?: () => void; /** instead of "Show more", from `usePages` */ pager?: Pages; busy?: boolean };
 /** Rows on one sheet, with thin lines. On a phone each row becomes a small block. `href` or `onOpen` makes the whole row work, and the main cell is the real link. */
 export function Table<R>({ list, columns, rowKey, href, onOpen, empty, label }: { list: List<R>; columns: Column<R>[]; rowKey: (r: R) => string | number; href?: (r: R) => string; onOpen?: (r: R) => void; empty: ReactNode; label: string }) {
   const t = useWords(words), opens = !!(href || onOpen);
@@ -40,7 +42,7 @@ export function Table<R>({ list, columns, rowKey, href, onOpen, empty, label }: 
   if (list.items && !list.items.length) return <Sheet>{typeof empty === 'string' ? <Empty title={empty} /> : empty}</Sheet>;
   return (
     <Sheet flush>
-      <div className="overflow-x-auto max-tab:overflow-visible"><table aria-label={label} aria-busy={!list.items} className="w-full border-collapse max-tab:block">
+      <div className="overflow-x-auto max-tab:overflow-visible"><table aria-label={label} aria-busy={!list.items || list.busy} className={`w-full border-collapse transition-opacity max-tab:block ${list.items && list.busy ? 'opacity-50' : ''}`}>
         <thead className="max-tab:sr-only"><tr className="text-start text-small text-ink-soft">{columns.map((c) => <th key={c.title} scope="col" style={{ width: c.width }} className={`px-3 pt-3 pb-2 font-normal first:ps-6 last:pe-6 ${c.roomy ? 'tab:max-desk:hidden' : ''} ${c.end ? 'text-end' : 'text-start'}`}>{c.title}</th>)}</tr></thead>
         <tbody className="max-tab:block">
           {!list.items && Array.from({ length: 5 }, (_, n) => <tr key={n} className="border-t border-line max-tab:block">{columns.map((c) => <td key={c.title} className={`px-3 py-4 first:ps-6 last:pe-6 ${c.wide ? 'max-tab:hidden' : 'max-tab:block'} ${c.roomy ? 'tab:max-desk:hidden' : ''}`}><Skeleton className="h-5 w-24" /></td>)}</tr>)}
@@ -57,7 +59,23 @@ export function Table<R>({ list, columns, rowKey, href, onOpen, empty, label }: 
         </tbody>
       </table></div>
       {list.more && <div className="border-t border-line p-3 text-center"><Button look="plain" busy={list.loadingMore} onClick={list.loadMore}>{t('more')}</Button></div>}
+      {list.pager && <Pager {...list.pager} />}
     </Sheet>);
+}
+/** Which rows these are, and the other pages. On a phone the two arrows and "Page 2 of 5" are enough. */
+function Pager({ page, pages, pageSize, total, onPage }: Pages) {
+  const t = useWords(words), { f } = useApp(), go = (n: number) => { onPage(n); window.scrollTo({ top: 0 }); };
+  return (
+    <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line px-5 py-2.5 tab:px-6">
+      <p aria-live="polite" className="text-small text-ink-soft">{t('rows', { from: f.number((page - 1) * pageSize + 1), to: f.number(Math.min(page * pageSize, total)), all: f.number(total) })}</p>
+      {pages > 1 && <nav aria-label={t('pages')} className="flex items-center gap-1">
+        <IconButton look="plain" icon="back" label={t('before')} disabled={page === 1} onClick={() => go(page - 1)} />
+        <span className="px-1 text-small tab:hidden">{t('page_of', { n: f.number(page), all: f.number(pages) })}</span>
+        <span className="hidden items-center gap-1 tab:flex">{pagesShown(page, pages).map((n, i) => n === null ? <span key={`gap${i}`} aria-hidden className="w-6 text-center text-ink-soft">…</span>
+          : <button key={n} type="button" aria-label={t('page_n', { n: f.number(n) })} aria-current={n === page ? 'page' : undefined} onClick={() => go(n)} className={`h-11 min-w-11 rounded-pill px-2 font-medium transition-colors ${n === page ? 'bg-ink text-on-ink' : 'hover:bg-control'}`}>{f.number(n)}</button>)}</span>
+        <IconButton look="plain" icon="next" label={t('after')} disabled={page === pages} onClick={() => go(page + 1)} />
+      </nav>}
+    </div>);
 }
 /** Buttons inside a row that opens something must stand above the row's own link. */
 export const RowActions = ({ children }: { children: ReactNode }) => <span className="relative z-1 inline-flex flex-wrap justify-end gap-2">{children}</span>;

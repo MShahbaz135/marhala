@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, ilike, inArray, or, sql, SQL } from 'drizzle-orm';
+import { and, eq, ilike, inArray, isNull, or, sql, SQL } from 'drizzle-orm';
 import type { Actor } from '../common/access';
 import { AppError } from '../common/errors';
 import { bookingNo, packageCode } from '../common/numbers';
 import { Database, Db, Tx } from '../db';
 import { contains } from '../companies/companies';
-import { bookingCarriers, bookingGroups, bookingItems, bookings, bookingStops, bookingVisibility, carrierGroups, companies, locations, offers, orderEvents, orders, orderStops, packages, products } from '../db/schema';
+import { bookingCarriers, bookingGroups, bookingItems, bookings, bookingStops, bookingVisibility, carrierGroups, companies, drivers, locations, offers, orderEvents, orders, orderStops, packages, products, vehicles } from '../db/schema';
 import { logActivity } from '../notifications/messenger';
 import { notify } from '../notifications/notify';
 import { canAccept, canSee } from './visibility';
@@ -155,27 +155,33 @@ export class BookingsService {
     };
   }
 
-  async list(actor: Actor, q: { cursor?: string; limit: number; status?: Booking['status']; search?: string }) {
+  /** One page with its number, how many bookings there are in all, and the trucks that already have a driver. */
+  async list(actor: Actor, q: { page: number; limit: number; status?: Booking['status']; search?: string }) {
     const mine = actor.group === 'staff' ? undefined : actor.group === 'shipper' ? eq(bookings.shipperId, actor.companyId!) : eq(bookings.carrierId, actor.companyId!);
     const number = q.search && Number(/^(?:\D*)(\d{1,12})$/.exec(q.search)?.[1] ?? NaN);
     const found = q.search ? or(number ? eq(bookings.number, number) : undefined, ilike(bookings.goodsDescription, contains(q.search)),
       sql`exists (select 1 from booking_stops s where s.booking_id = ${bookings.id} and s.name ilike ${contains(q.search)})`) : undefined;
-    return this.rows(and(mine, q.status && eq(bookings.status, q.status), found), q);
+    const where = and(mine, q.status && eq(bookings.status, q.status), found);
+    const [total, list] = await Promise.all([this.db.q.$count(bookings, where), this.rows(where, q.limit, (q.page - 1) * q.limit)]);
+    const trucks = list.length ? await this.db.q.select({ bookingId: orders.bookingId, plate: vehicles.plate, driverName: drivers.fullName }).from(orders)
+      .innerJoin(vehicles, eq(vehicles.id, orders.vehicleId)).innerJoin(drivers, eq(drivers.id, orders.driverId))
+      .where(and(inArray(orders.bookingId, list.map((b) => b.id)), isNull(orders.parentId))).orderBy(orders.vehicleNo) : [];
+    return { total, items: list.map((b) => ({ ...b, trucks: trucks.filter((x) => x.bookingId === b.id).map(({ plate, driverName }) => ({ plate, driverName })) })) };
   }
 
   async browse(actor: Actor, q: { cursor?: string; limit: number; vehicleType?: Booking['vehicleType']; fromCityId?: number; toCityId?: number }) {
     const city = (kind: 'pickup' | 'delivery', cityId?: number) => cityId ? sql`exists (select 1 from booking_stops s where s.booking_id = ${bookings.id} and s.kind = ${kind} and s.city_id = ${cityId})` : undefined;
-    return this.rows(and(canAccept(actor.companyId!),
-      q.vehicleType && eq(bookings.vehicleType, q.vehicleType), city('pickup', q.fromCityId), city('delivery', q.toCityId)), q);
+    return this.rows(and(canAccept(actor.companyId!), q.cursor ? sql`${bookings.number} < ${Number(q.cursor) || 0}` : undefined,
+      q.vehicleType && eq(bookings.vehicleType, q.vehicleType), city('pickup', q.fromCityId), city('delivery', q.toCityId)), q.limit + 1);
   }
 
   // ----- helpers -----
-  private async rows(where: SQL | undefined, q: { cursor?: string; limit: number }) {
-    const list = await this.db.q.select().from(bookings).where(and(where, q.cursor ? sql`${bookings.number} < ${Number(q.cursor) || 0}` : undefined)).orderBy(sql`${bookings.number} desc`).limit(q.limit + 1);
+  private async rows(where: SQL | undefined, limit: number, offset = 0) {
+    const list = await this.db.q.select().from(bookings).where(where).orderBy(sql`${bookings.number} desc`).limit(limit).offset(offset);
     const ids = list.map((b) => b.id);
-    const stops = ids.length ? await this.db.q.select({ bookingId: bookingStops.bookingId, kind: bookingStops.kind, cityId: bookingStops.cityId, name: bookingStops.name }).from(bookingStops).where(inArray(bookingStops.bookingId, ids)).orderBy(bookingStops.seq) : [];
+    const stops = ids.length ? await this.db.q.select({ bookingId: bookingStops.bookingId, kind: bookingStops.kind, cityId: bookingStops.cityId, name: bookingStops.name, address: bookingStops.address }).from(bookingStops).where(inArray(bookingStops.bookingId, ids)).orderBy(bookingStops.seq) : [];
     const names = await this.names(list);
-    return list.map((b) => ({ ...b, names, stops: stops.filter((s) => s.bookingId === b.id).map(({ kind, cityId, name }) => ({ kind, cityId, name })) }));
+    return list.map((b) => ({ ...b, names, stops: stops.filter((s) => s.bookingId === b.id).map(({ kind, cityId, name, address }) => ({ kind, cityId, name, address })) }));
   }
 
   private async names(list: Booking[]) {

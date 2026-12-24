@@ -4,7 +4,7 @@ import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { Actor, Allow, CARRIER, Me, SHIPPER, STAFF, Needs } from '../common/access';
 import { Doc } from '../common/docs';
-import { halalas, IdParam, isoTime, name, pageOf, pageQuery, phone, time, toPage, uuid } from '../common/dto';
+import { halalas, IdParam, isoTime, name, numberedPageOf, numberedQuery, pageOf, pageQuery, phone, time, toPage, uuid } from '../common/dto';
 import { bookingNo, orderNo } from '../common/numbers';
 import { bookingStatus, bookingVisibility, orderKind, orderStatus, stopKind, vehicleType } from '../db/schema';
 import { BookingsService } from './bookings.service';
@@ -44,18 +44,21 @@ const base = z.object({
   shipper: company, carrier: company.nullable(), vehicleType: z.enum(vehicleType.enumValues), vehicleCount: z.int(), goodsDescription: z.string(), weightKg: z.int(),
   isUrgent: z.boolean(), pickupAt: time, closesAt: time, deliverBy: time.nullable(), createdAt: time, price: priceView,
 });
-class BookingRowDto extends createZodDto(base.extend({ stops: z.array(z.object({ kind: z.enum(stopKind.enumValues), cityId: z.int(), name: z.string() })) })) {}
-class BookingPageDto extends createZodDto(pageOf(BookingRowDto.schema)) {}
+class BookingRowDto extends createZodDto(base.extend({ stops: z.array(z.object({ kind: z.enum(stopKind.enumValues), cityId: z.int(), name: z.string(), address: z.string() })) })) {}
+class OpenBookingPageDto extends createZodDto(pageOf(BookingRowDto.schema)) {}
+class BookingPageDto extends createZodDto(numberedPageOf(BookingRowDto.schema.extend({
+  trucks: z.array(z.object({ plate: z.string(), driverName: z.string() })).describe('Only the trucks that have a driver, so there can be fewer than `vehicleCount`'),
+}))) {}
 class BookingDto extends createZodDto(base.extend({
   notes: z.string().nullable(), acceptedAt: time.nullable(), cancelledAt: time.nullable(), cancelReason: z.string().nullable(),
   stops: z.array(z.object({ seq: z.int(), locationId: uuid.nullable(), kind: z.enum(stopKind.enumValues), name: z.string(), address: z.string(), cityId: z.int(), lat: z.number(), lng: z.number(), receiverName: z.string().nullable(), receiverPhone: z.string().nullable() })),
   items: z.array(z.object({ vehicleNo: z.int(), productId: uuid.nullable(), pickupSeq: z.int(), deliverySeq: z.int(), sku: z.string(), nameEn: z.string(), nameAr: z.string(), quantity: z.int(), unitPriceHalalas: halalas })),
   orders: z.array(z.object({ id: uuid, number: z.string(), parentNumber: z.string().nullable(), kind: z.enum(orderKind.enumValues), vehicleNo: z.int(), status: z.enum(orderStatus.enumValues) })).describe('Empty for a carrier that is only browsing'),
 })) {}
-class BookingListQuery extends createZodDto(pageQuery.extend({ status: z.enum(bookingStatus.enumValues).optional(), search: z.string().trim().max(100).optional().describe('Booking number, goods or place') })) {}
+class BookingListQuery extends createZodDto(numberedQuery.extend({ status: z.enum(bookingStatus.enumValues).optional(), search: z.string().trim().max(100).optional().describe('Booking number, goods or place') })) {}
 class BrowseQuery extends createZodDto(pageQuery.extend({ vehicleType: z.enum(vehicleType.enumValues).optional(), fromCityId: z.coerce.number().int().optional(), toCityId: z.coerce.number().int().optional() })) {}
 
-type Row = Awaited<ReturnType<BookingsService['list']>>[number];
+type Row = Awaited<ReturnType<BookingsService['browse']>>[number];
 /** One place decides who sees which part of the price. */
 export function showPrice(actor: Pick<Actor, 'group'>, b: Pick<Row, 'carrierHalalas' | 'marginHalalas' | 'vatHalalas' | 'totalHalalas'>) {
   const hidden = { carrierHalalas: null, marginHalalas: null, freightHalalas: null, vatHalalas: null, totalHalalas: null };
@@ -91,11 +94,14 @@ export class BookingsController {
   importCsv(@Me() me: Actor, @Body() b: BookingImportDto) { return this.importer.run(me, b.csv, b.check); }
 
   @Get() @Allow(...SHIPPER, ...CARRIER, ...STAFF)
-  @Doc({ summary: 'My bookings', details: 'Shippers see their own, carriers the ones they accepted, staff all of them. Newest first.', returns: BookingPageDto })
-  async list(@Me() me: Actor, @Query() q: BookingListQuery) { return toPage(await this.bookings.list(me, q), q.limit, (b) => b.number, (b) => ({ ...view(me, b), stops: b.stops })); }
+  @Doc({ summary: 'My bookings', details: 'Shippers see their own, carriers the ones they accepted, staff all of them. Newest first, with page numbers.', returns: BookingPageDto })
+  async list(@Me() me: Actor, @Query() q: BookingListQuery) {
+    const { total, items } = await this.bookings.list(me, q);
+    return { total, items: items.map((b) => ({ ...view(me, b), stops: b.stops, trucks: b.trucks })) };
+  }
 
   @Get('open') @Allow(...CARRIER)
-  @Doc({ summary: 'Bookings a carrier can accept now', returns: BookingPageDto, errors: ['company_not_approved'] })
+  @Doc({ summary: 'Bookings a carrier can accept now', returns: OpenBookingPageDto, errors: ['company_not_approved'] })
   async browse(@Me() me: Actor, @Query() q: BrowseQuery) { return toPage(await this.bookings.browse(me, q), q.limit, (b) => b.number, (b) => ({ ...view(me, b), stops: b.stops })); }
 
   @Get(':id') @Allow(...SHIPPER, ...CARRIER, ...STAFF)

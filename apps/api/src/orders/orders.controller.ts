@@ -4,7 +4,7 @@ import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { Actor, Allow, AllowPending, CARRIER, Me, Needs, SHIPPER, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
-import { halalas, IdParam, isoTime, lat, lng, name, OkDto, pageOf, pageQuery, point, time, toPage, uuid } from '../common/dto';
+import { eitherPageOf, halalas, IdParam, isoTime, lat, lng, name, OkDto, pageNumber, pageQuery, point, time, toPage, uuid } from '../common/dto';
 import { bookingNo, orderNo } from '../common/numbers';
 import { priceView, showPrice } from '../bookings/bookings.controller';
 import { deliveryStatus, orderKind, orderStatus, pickupStatus, scanStage, stopKind, stopStatus } from '../db/schema';
@@ -49,8 +49,8 @@ class OrderDto extends createZodDto(z.object({
   proofs: z.array(z.object({ fileId: uuid, stopId: uuid, kind: z.enum(['photo', 'signature']), createdAt: time })).describe('Open with `GET /v1/files/{id}`'),
 })) {}
 class OrderRowDto extends createZodDto(z.object({ id: uuid, number: z.string(), bookingNumber: z.string(), kind: z.enum(orderKind.enumValues), parentNumber: z.string().nullable().describe('For a return: the first order'), status, from: z.string(), to: z.string(), stops: z.int(), driverName: z.string().nullable(), plate: z.string().nullable(), createdAt: time, completedAt: time.nullable() })) {}
-class OrderPageDto extends createZodDto(pageOf(OrderRowDto.schema)) {}
-class OrderListQuery extends createZodDto(pageQuery.extend({ status: status.optional(), active: z.stringbool().optional().describe('Only trips on the road'), kind: z.enum(orderKind.enumValues).optional(), search: z.string().trim().max(100).optional().describe('Order or booking number, driver, plate or place') })) {}
+class OrderPageDto extends createZodDto(eitherPageOf(OrderRowDto.schema)) {}
+class OrderListQuery extends createZodDto(pageQuery.extend({ page: pageNumber.optional().describe('A page by its number, instead of `cursor`'), status: status.optional(), active: z.stringbool().optional().describe('Only trips on the road'), kind: z.enum(orderKind.enumValues).optional(), search: z.string().trim().max(100).optional().describe('Order or booking number, driver, plate or place') })) {}
 class TimelineDto extends createZodDto(z.object({ items: z.array(z.object({
   source: z.enum(['step', 'gps']), type: z.string().meta({ example: 'arrived' }), occurredAt: time, stopId: uuid.nullable(), place: z.string().nullable(), data: z.record(z.string(), z.unknown()),
 })) })) {}
@@ -78,11 +78,12 @@ export class OrdersController {
   constructor(private orders: OrdersService) {}
 
   @Get('orders') @Allow(...SHIPPER, ...CARRIER, ...STAFF)
-  @Doc({ summary: 'My orders, newest first', returns: OrderPageDto })
+  @Doc({ summary: 'My orders, newest first', details: 'Read on with `cursor`, or ask for one page with `page`.', returns: OrderPageDto })
   async list(@Me() me: Actor, @Query() q: OrderListQuery) {
-    return toPage(await this.orders.list(me, q), q.limit, (r) => r.order.number, ({ order: o, driverName, plate, bookingNumber, parentNumber, from, to, stops }) => ({
+    const { rows, total } = await this.orders.list(me, q);
+    return { total, ...toPage(rows, q.limit, (r) => r.order.number, ({ order: o, driverName, plate, bookingNumber, parentNumber, from, to, stops }) => ({
       parentNumber: parentNumber === null ? null : orderNo(parentNumber),
-      id: o.id, number: orderNo(o.number), bookingNumber: bookingNo(bookingNumber), kind: o.kind, status: o.status, from, to, stops, driverName, plate, createdAt: o.createdAt, completedAt: o.completedAt }));
+      id: o.id, number: orderNo(o.number), bookingNumber: bookingNo(bookingNumber), kind: o.kind, status: o.status, from, to, stops, driverName, plate, createdAt: o.createdAt, completedAt: o.completedAt })) };
   }
 
   @Get('orders/:id') @AllowPending(...SHIPPER, ...CARRIER, ...STAFF, 'driver')

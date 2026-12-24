@@ -142,15 +142,34 @@ describe('lists', () => {
     for (let i = 0; i < 7; i++) await m.book();
     const other = await w.company('shipper');
     expect((await other.api('get', '/bookings')).body.items).toEqual([]);
+    const page = async (query: string) => { const { body } = await m.shipper.api('get', `/bookings?${query}`); return [body.total, body.items.map((b: { number: string }) => b.number)]; };
+    expect(await page('limit=3')).toEqual([7, ['RFB-7', 'RFB-6', 'RFB-5']]);
+    expect(await page('limit=3&page=2')).toEqual([7, ['RFB-4', 'RFB-3', 'RFB-2']]);
+    expect(await page('limit=3&page=3')).toEqual([7, ['RFB-1']]);
+    expect(await page('limit=3&page=9')).toEqual([7, []]);
+    expect(await page('search=RFB-4')).toEqual([1, ['RFB-4']]);
+    expect(await page('status=cancelled')).toEqual([0, []]);
+    for (const wrong of ['limit=5000', 'page=0', 'page=1.5', "page=' or 1=1"]) await m.shipper.api('get', `/bookings?${wrong}`, undefined, 400);
+  });
+  it('give open bookings with a cursor, for "Show more"', async () => {
+    for (let i = 0; i < 4; i++) await m.book();
     const seen: string[] = [];
     let cursor: string | null = null;
     do {
-      const page: { items: { number: string }[]; nextCursor: string | null } = (await m.shipper.api('get', `/bookings?limit=3${cursor ? `&cursor=${cursor}` : ''}`)).body;
+      const page: { items: { number: string }[]; nextCursor: string | null } = (await m.carrier.api('get', `/bookings/open?limit=3${cursor ? `&cursor=${cursor}` : ''}`)).body;
       seen.push(...page.items.map((b) => b.number)); cursor = page.nextCursor;
     } while (cursor);
-    expect(seen).toEqual([7, 6, 5, 4, 3, 2, 1].map((n) => `RFB-${n}`));
-    await m.shipper.api('get', '/bookings?limit=5000', undefined, 400);
-    expect((await m.shipper.api('get', "/bookings?cursor=' or 1=1")).body.items).toEqual([]);
+    expect(seen).toEqual(['RFB-4', 'RFB-3', 'RFB-2', 'RFB-1']);
+    expect((await m.carrier.api('get', "/bookings/open?cursor=' or 1=1")).body.items).toEqual([]);
+  });
+  it('show the addresses, and the plate and driver of every truck that has one', async () => {
+    const row = async (who: { api: typeof m.shipper.api }) => (await who.api('get', '/bookings')).body.items[0];
+    await m.trip('accepted', { vehicleCount: 2, items: [] });
+    expect(await row(m.shipper)).toMatchObject({ vehicleCount: 2, trucks: [], stops: [{ kind: 'pickup', address: 'King Fahd Road' }, { kind: 'delivery', address: 'King Fahd Road' }] });
+    const { orderId } = await m.trip('assigned', { vehicleCount: 2, items: [] }), trucks = [{ plate: m.truck.plate, driverName: m.man.driver.fullName }];
+    for (const who of [m.shipper, m.carrier, await w.staff()]) expect((await row(who)).trucks).toEqual(trucks);
+    await m.man.api('post', `/driver/orders/${orderId}/decline`, { reason: 'Truck is broken' });
+    expect((await row(m.shipper)).trucks).toEqual([]);
   });
   it('filter open bookings by truck and city', async () => {
     await m.book();

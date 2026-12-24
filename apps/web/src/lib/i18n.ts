@@ -26,6 +26,8 @@ export function makeFormat(locale: Locale) {
     money: (halalas: number | null | undefined) => halalas === null || halalas === undefined ? '–' : locale === 'ar' ? `${money.format(halalas / 100)} ر.س` : `SAR ${money.format(halalas / 100)}`,
     clock: (d: string | number | Date) => time.format(new Date(d)),
     date: (d: string | number | Date) => { const x = new Date(d); return key.format(x).slice(0, 4) === key.format(new Date()).slice(0, 4) ? day.format(x) : dayYear.format(x); },
+    /** Always with the year: "24 Dec 2026". */
+    fullDate: (d: string | number | Date) => dayYear.format(new Date(d)),
     /** "14:20" today, "Thu 14:20" within a week, else "3 Jan, 14:20". */
     when(d: string | number | Date | null | undefined) {
       if (!d) return '–';

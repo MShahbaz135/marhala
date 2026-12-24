@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, desc, eq, ilike, inArray, or, sql, SQL } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, inArray, or, sql, SQL } from 'drizzle-orm';
 import type { Actor } from '../common/access';
 import { AppError, pgCode, pgConstraint, toErrorBody } from '../common/errors';
 import { orderNo, packageCode, todayInRiyadh } from '../common/numbers';
@@ -314,15 +314,20 @@ export class OrdersService {
   }
 
   // ----- Reading -----
-  async list(actor: Actor, q: { cursor?: string; limit: number; status?: OrderStatus; active?: boolean; kind?: Order['kind']; search?: string }) {
+  /** Reads on after `cursor`, or gives the page with the number `page`. One row more than `limit` says that there is a next page. */
+  async list(actor: Actor, q: { cursor?: string; page?: number; limit: number; status?: OrderStatus; active?: boolean; kind?: Order['kind']; search?: string }) {
     const number = q.search && Number(/^\D*(\d{1,12})$/.exec(q.search)?.[1] ?? NaN), like = q.search && contains(q.search);
     const found = like ? or(number ? or(eq(orders.number, number), eq(bookings.number, number)) : undefined, ilike(drivers.fullName, like), ilike(vehicles.plate, like),
       sql`exists (select 1 from order_stops s where s.order_id = ${orders.id} and s.name ilike ${like})`) : undefined;
     const place = (kind: 'pickup' | 'delivery') => sql<string>`(select s.name from order_stops s where s.order_id = ${orders.id} and s.kind = ${kind} order by s.seq ${kind === 'pickup' ? sql`asc` : sql`desc`} limit 1)`;
-    return this.db.q.select({ order: orders, driverName: drivers.fullName, plate: vehicles.plate, bookingNumber: bookings.number, parentNumber: sql<number | null>`(select p.number::int from orders p where p.id = ${orders.parentId})`, from: place('pickup'), to: place('delivery'), stops: sql<number>`(select count(*)::int from order_stops s where s.order_id = ${orders.id})` })
+    const where = and(this.scope(actor), q.status && eq(orders.status, q.status), q.kind && eq(orders.kind, q.kind), found, q.active ? inArray(orders.status, ACTIVE) : undefined);
+    const rows = this.db.q.select({ order: orders, driverName: drivers.fullName, plate: vehicles.plate, bookingNumber: bookings.number, parentNumber: sql<number | null>`(select p.number::int from orders p where p.id = ${orders.parentId})`, from: place('pickup'), to: place('delivery'), stops: sql<number>`(select count(*)::int from order_stops s where s.order_id = ${orders.id})` })
       .from(orders).innerJoin(bookings, eq(bookings.id, orders.bookingId)).leftJoin(drivers, eq(drivers.id, orders.driverId)).leftJoin(vehicles, eq(vehicles.id, orders.vehicleId))
-      .where(and(this.scope(actor), q.status && eq(orders.status, q.status), q.kind && eq(orders.kind, q.kind), found, q.active ? inArray(orders.status, ACTIVE) : undefined, q.cursor ? sql`${orders.number} < ${Number(q.cursor) || 0}` : undefined))
-      .orderBy(desc(orders.number)).limit(q.limit + 1);
+      .where(and(where, q.cursor && !q.page ? sql`${orders.number} < ${Number(q.cursor) || 0}` : undefined))
+      .orderBy(desc(orders.number)).limit(q.limit + 1).offset(q.page ? (q.page - 1) * q.limit : 0);
+    const all = this.db.q.select({ n: count() }).from(orders).innerJoin(bookings, eq(bookings.id, orders.bookingId)).leftJoin(drivers, eq(drivers.id, orders.driverId)).leftJoin(vehicles, eq(vehicles.id, orders.vehicleId)).where(where);
+    const [list, [total]] = await Promise.all([rows, all]);
+    return { rows: list, total: total!.n };
   }
 
   async detail(actor: Actor, id: string) {

@@ -6,6 +6,7 @@ import { frame, project } from '@freight/map-data';
 import { inOrder, isStanding, locate, matches, part, pointAt, railOf, routeOf, Trip, withNewPosition } from '../src/features/tracking/geometry';
 import { urlOf } from '../src/lib/api';
 import { fill, fromLocalInput, makeFormat, toLocalInput } from '../src/lib/i18n';
+import { pagesShown } from '../src/ui/pages';
 import { scaleTop } from '../src/ui/scale';
 
 const files = (readdirSync('src', { recursive: true, encoding: 'utf8' })).filter((f) => /\.tsx?$/.test(f));
@@ -77,5 +78,12 @@ describe('the road of a trip', () => {
   it('shows all points in the free part of the screen', () => { const f = frame([project(28, 36), project(17, 50)], 1000, 800, { l: 100, r: 100, t: 100, b: 200 }), [x, y] = project(28, 36); expect((x - f.x) * f.z + 500).toBeGreaterThan(99); expect((y - f.y) * f.z + 400).toBeGreaterThan(99); });
   it('is found by order, plate, driver and city in both languages', () => {
     const cities = (id: number) => [NAMES[id]!, id === 3 ? 'حائل' : '']; for (const q of ['0005', 'tkl3018', 'احمد', 'حايل'.replace('ي', 'ئ'), 'hail', '٣٠١٨', '']) expect(matches(trip(), q, cities), q).toBe(true); expect(matches(trip(), 'jeddah', cities)).toBe(false);
+  });
+});
+describe('page numbers', () => {
+  it('show the first, the last and the pages around this one, and never more than seven', () => {
+    const shown = (page: number, pages: number) => pagesShown(page, pages).map((n) => n ?? '…').join(' ');
+    expect([shown(1, 1), shown(3, 7), shown(1, 8), shown(4, 12), shown(5, 12), shown(9, 12), shown(12, 12)]).toEqual(['1', '1 2 3 4 5 6 7', '1 2 3 4 5 … 8', '1 2 3 4 5 … 12', '1 … 4 5 6 … 12', '1 … 8 9 10 11 12', '1 … 8 9 10 11 12']);
+    for (let page = 1; page <= 40; page++) { expect(pagesShown(page, 40)).toHaveLength(7); expect(pagesShown(page, 40)).toContain(page); }
   });
 });
