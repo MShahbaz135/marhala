@@ -7,8 +7,8 @@ import { Button } from './basic';
 import { Icon } from './icon';
 
 const words = both({
-  en: { choose: 'Choose', add_file: 'Choose a file', uploading: 'Sending the file', replace: 'Choose another file', optional: 'not required', file_rule: 'JPEG, PNG, WebP or PDF, up to 10 MB', check: 'Check the marked fields.' },
-  ar: { choose: 'اختر', add_file: 'اختر ملفا', uploading: 'جار إرسال الملف', replace: 'اختر ملفا آخر', optional: 'اختياري', file_rule: 'JPEG أو PNG أو WebP أو PDF حتى 10 ميجابايت', check: 'راجع الحقول المحددة.' },
+  en: { choose: 'Choose', add_file: 'Choose a file', uploading: 'Sending the file', replace: 'Choose another file', optional: 'not required', file_rule: 'JPEG, PNG, WebP or PDF, up to 10 MB', check: 'Check the marked fields.', show: 'Show password' },
+  ar: { choose: 'اختر', add_file: 'اختر ملفا', uploading: 'جار إرسال الملف', replace: 'اختر ملفا آخر', optional: 'اختياري', file_rule: 'JPEG أو PNG أو WebP أو PDF حتى 10 ميجابايت', check: 'راجع الحقول المحددة.', show: 'أظهر كلمة المرور' },
 });
 const Problems = createContext<ApiError | null>(null);
 
@@ -41,6 +41,26 @@ type Control<T extends 'input' | 'select' | 'textarea'> = FieldProps & Omit<Comp
 /** `ltr` is for phones, codes, emails and numbers. */
 export function TextField({ label, name, hint, optional, hideLabel, className, ltr, unit, ...rest }: Control<'input'> & { ltr?: boolean; unit?: string }) {
   return <Field {...{ label, name, hint, optional, hideLabel, className }}>{(p) => <span className="relative block"><input {...p} dir={ltr ? 'ltr' : undefined} {...rest} className={`${box} h-12 ${unit ? 'pe-16' : ''} ${ltr ? 'rtl:text-end' : ''}`} />{unit && <span className="pointer-events-none absolute inset-y-0 end-4 flex items-center text-ink-faint">{unit}</span>}</span>}</Field>;
+}
+/** A password with a button that shows what was typed. */
+export function PasswordField({ label, name, hint, optional, hideLabel, className, ...rest }: Control<'input'>) {
+  const t = useWords(words), [shown, setShown] = useState(false);
+  return (
+    <Field {...{ label, name, hint, optional, hideLabel, className }}>{(p) => (
+      <span className="relative block">
+        <input {...p} dir="ltr" {...rest} type={shown ? 'text' : 'password'} className={`${box} h-12 pe-13 rtl:ps-13 rtl:pe-4 rtl:text-end`} />
+        <button type="button" aria-label={t('show')} title={t('show')} aria-pressed={shown} onClick={() => setShown(!shown)} className={`absolute end-0.5 top-0.5 grid size-11 place-items-center rounded-control transition-colors hover:text-ink ${shown ? 'text-accent' : 'text-ink-soft'}`}><Icon name="eye" /></button>
+      </span>)}</Field>);
+}
+/** A code from a message: one box for each digit. It is a single input, so pasting and the phone's own suggestion work. Arabic digits are accepted. */
+export function CodeField({ label, name, hint, className, value, onChange, digits = 6, ...rest }: Omit<Control<'input'>, 'value' | 'onChange' | 'optional' | 'hideLabel'> & { value: string; onChange: (code: string) => void; digits?: number }) {
+  const at = Math.min(value.length, digits - 1);
+  return (
+    <Field {...{ label, name, hint, className }}>{(p) => (
+      <span dir="ltr" className="group relative flex gap-2">
+        {Array.from({ length: digits }, (_, n) => <span key={n} aria-hidden className={`grid h-14 min-w-0 flex-1 place-items-center rounded-control bg-control text-heading font-medium transition-colors group-has-aria-invalid:bg-danger-soft ${n === at ? 'group-focus-within:bg-sheet group-focus-within:outline-3 group-focus-within:outline-accent' : ''}`}>{value[n]}</span>)}
+        <input {...p} inputMode="numeric" autoComplete="one-time-code" maxLength={digits} {...rest} value={value} onChange={(e) => onChange(e.target.value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/\D/g, '').slice(0, digits))} className="absolute inset-0 size-full cursor-text opacity-0" />
+      </span>)}</Field>);
 }
 export function AreaField({ label, name, hint, optional, hideLabel, className, ...rest }: Control<'textarea'>) {
   return <Field {...{ label, name, hint, optional, hideLabel, className }}>{(p) => <textarea rows={3} {...p} {...rest} className={`${box} py-3`} />}</Field>;

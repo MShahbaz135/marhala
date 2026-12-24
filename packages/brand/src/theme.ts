@@ -15,12 +15,6 @@ export const theme = {
   },
   /** What a truck is doing now. Never a status such as late, on time or no signal. */
   event: { waiting: '#51607a', to_pickup: '#44536b', loading: '#9a5200', in_transit: '#0a5cff', arriving: '#7a2fd0', unloading: '#00736a', finished: '#1f6b34', cancelled: '#b3261e' },
-  /** The drawn landscape behind the sign-in pages: road, desert, city, truck. Only for that picture, never for text or controls. */
-  scene: {
-    sun: '#fff3d6', cloud: '#e6eff8', hillFar: '#bacee3', hillNear: '#a5bdd7', city: '#94afcd', cityLight: '#c4d6e8',
-    sandFar: '#efe3cf', sand: '#e5d3b5', sandShade: '#d6bf9a', road: '#55657d', roadEdge: '#46556c', roadLine: '#f4f7fb',
-    leaf: '#4b8468', trunk: '#8d755a', wall: '#f7fafd', wallShade: '#d9e4ef', door: '#8fa6c0', window: '#17304f', windowLight: '#5d7da3', tyre: '#1c2838', rim: '#c3cfdc', lamp: '#ffd27a',
-  },
   font: {
     /** One family for both scripts, so English and Arabic look like one product. */
     family: 'Alexandria', fallback: "'Segoe UI', Tahoma, sans-serif", lineHeight: 1.5,
@@ -44,7 +38,7 @@ const kebab = (s: string) => s.replace(/[A-Z_]/g, (c) => `-${c.replace('_', '').
 export function themeCss(t: Theme = theme): string {
   const v = (prefix: string, o: Record<string, string | number>, unit = '') => Object.entries(o).map(([k, x]) => `--${prefix}-${kebab(k)}:${x}${unit}`);
   return `:root{${[
-    ...v('c', t.color), ...v('ev', t.event), ...v('sc', t.scene), ...v('fs', t.font.size, 'px'), ...v('r', t.radius, 'px'), ...v('sh', t.shadow),
+    ...v('c', t.color), ...v('ev', t.event), ...v('fs', t.font.size, 'px'), ...v('r', t.radius, 'px'), ...v('sh', t.shadow),
     `--glass:${t.glass.fill}`, `--glass-open:${t.glass.fillOpen}`, `--glass-blur:${t.glass.blur}`,
     `--ease:${t.motion.ease}`, `--fast:${t.motion.fast}ms`, `--normal:${t.motion.normal}ms`, `--slow:${t.motion.slow}ms`,
   ].join(';')}}`;

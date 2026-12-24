@@ -1,0 +1,11 @@
+/* The page before sign-in: trucks on roads seen from above, and the card in front of them. Rule: docs/DESIGN.md, "Picture". */
+@keyframes step { from { opacity: 0; transform: translateX(calc(24px * var(--way, 1))); } }
+@keyframes open { from { clip-path: circle(0 at var(--at) 54%); } }
+/* `--from` moves the card away from the edge on a very wide screen; `--at` is the middle of the card, where the last page opens. */
+.door { --from: 0rem; --at: 50%; }
+@media (min-width: 1080px) { .door { --from: max(2rem, calc(2rem + (100vw - 1280px) * .2)); --at: calc(var(--from) + 15.5rem); } .door:dir(rtl) { --at: calc(100% - var(--from) - 15.5rem); } }
+.door .step { animation: step var(--normal) var(--ease); }
+.door:dir(rtl) .step { --way: -1; }
+.door .open { clip-path: circle(150% at var(--at) 54%); animation: open var(--slow) var(--ease); }
+/* The movement is written by roads.tsx. Each truck also has a place without it, so with "Reduce motion" the trucks stand there. */
+.truck { will-change: transform; }

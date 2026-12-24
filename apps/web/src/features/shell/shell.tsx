@@ -25,13 +25,14 @@ const more = (me: Me): Entry[] => {
   return [['company', 'company', 'company'], ...(isAdmin(me) ? [['team', 'team', 'people'] as Entry] : []), ...(g === 'carrier' ? [['papers', 'papers', 'file'] as Entry] : []), ['profile', 'profile', 'person']];
 };
 
-export function Logo({ size = 34 }: { size?: number }) {
-  return <svg viewBox="0 0 34 34" width={size} height={size} aria-hidden className="shrink-0 text-accent"><circle cx="17" cy="17" r="17" fill="currentColor" /><path d="M9 23C14 23 12 12 17 12S20 23 25 11" fill="none" className="stroke-on-accent" strokeWidth="3.4" strokeLinecap="round" /></svg>;
+/** `inverse` is for the brand colour behind it. */
+export function Logo({ size = 34, inverse }: { size?: number; inverse?: boolean }) {
+  return <svg viewBox="0 0 34 34" width={size} height={size} aria-hidden className={`shrink-0 ${inverse ? 'text-on-accent' : 'text-accent'}`}><circle cx="17" cy="17" r="17" fill="currentColor" /><path d="M9 23C14 23 12 12 17 12S20 23 25 11" fill="none" className={inverse ? 'stroke-accent' : 'stroke-on-accent'} strokeWidth="3.4" strokeLinecap="round" /></svg>;
 }
 /** The same page in the other language. */
-export function LanguageButton({ glass }: { glass?: boolean }) {
+export function LanguageButton({ glass, inverse }: { glass?: boolean; inverse?: boolean }) {
   const { locale } = useApp(), path = usePathname(), other = locale === 'ar' ? 'en' : 'ar';
-  return <a lang={other} href={path.replace(`/${locale}`, `/${other}`)} className={`grid h-12 place-items-center rounded-pill px-5 transition-colors ${glass ? 'glass hover:bg-sheet' : 'bg-control hover:bg-control-press'}`}>{other === 'ar' ? 'العربية' : 'English'}</a>;
+  return <a lang={other} href={path.replace(`/${locale}`, `/${other}`)} className={`grid h-12 place-items-center rounded-pill px-5 transition-colors ${inverse ? 'bg-sheet text-ink hover:bg-ground-soft focus-visible:outline-on-accent' : glass ? 'glass hover:bg-sheet' : 'bg-control hover:bg-control-press'}`}>{other === 'ar' ? 'العربية' : 'English'}</a>;
 }
 
 /** The frame around every signed-in page: a glass column of sections, and the bell and account at the top. Pages never draw their own menu. */
