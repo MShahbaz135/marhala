@@ -6,4 +6,5 @@ export * from './overlay';
 export * from './domain';
 export * from './photo';
 export * from './combo';
+export * from './graph';
 export { Icon, iconPath as iconPathOf, type IconName } from './icon';

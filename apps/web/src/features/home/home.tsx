@@ -1,27 +1,17 @@
 'use client';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
-import { groupOf, isAdmin, Me, useApp, useGet, useMe, useNow, useWords } from '@/lib/app';
-import { both } from '@/lib/i18n';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import type { Answer } from '@/lib/api';
+import { groupOf, isAdmin, Me, useApp, useGet, useMe, useName, useNow, useWords } from '@/lib/app';
 import { common, events } from '@/lib/words';
-import { ButtonLink, Code, Count, EventTag, Icon, IconName, Notice, OrderTag, Page, Sheet, Split, Table, Way } from '@/ui';
+import { ButtonLink, Columns, Icon, IconName, Loaded, MiniBars, Notice, Page, PartsRing, Ranking, Rolling, Series, ShareRing, Sheet, Tabs, TwoParts, Way } from '@/ui';
+import { words } from './words';
 
-const words = both({
-  en: { hello_1: 'Good morning, {name}', hello_2: 'Good afternoon, {name}', hello_3: 'Good evening, {name}', now: 'What needs you now', all_good: 'Nothing waits for you.', road: 'On the road now', no_road: 'No truck is on the road.', recent: 'Last orders', no_orders: 'No orders yet.', month: 'This month', week: 'Orders of the last 14 days', per_day: '{date}: {n}', new_booking: 'New booking', find_work: 'Find work', open_map: 'Open the map', to: 'to {place}', at: 'at {place}',
-    bookingsOpen: 'Bookings open for carriers', bookingsNeedPrice: 'Bookings waiting for a price', tripsActive: 'Trips on the road', deliveredThisMonth: 'Delivered orders', returnsThisMonth: 'Returns', bookingsToBrowse: 'Bookings you can accept', ordersWithoutDriver: 'Orders that need a driver', driversFree: 'Free drivers', documentsExpiring: 'Papers that expire soon', companiesWaiting: 'Companies waiting for approval',
-    pending_title: 'Our team checks your company', pending: 'You can use everything after the approval. Add your documents now, so it goes faster.', rejected_title: 'Your company is not approved yet', rejected: 'Reason: {reason}. Change your details or add documents, and we check again.', documents: 'Add documents', driver: 'Drivers use the phone app' },
-  ar: { hello_1: 'صباح الخير، {name}', hello_2: 'مساء الخير، {name}', hello_3: 'مساء الخير، {name}', now: 'ما يحتاج إليك الآن', all_good: 'لا شيء ينتظرك.', road: 'على الطريق الآن', no_road: 'لا توجد شاحنة على الطريق.', recent: 'آخر الطلبات', no_orders: 'لا توجد طلبات بعد.', month: 'هذا الشهر', week: 'طلبات آخر 14 يوما', per_day: '{date}: {n}', new_booking: 'حجز جديد', find_work: 'ابحث عن عمل', open_map: 'افتح الخريطة', to: 'إلى {place}', at: 'في {place}',
-    bookingsOpen: 'حجوزات مفتوحة للناقلين', bookingsNeedPrice: 'حجوزات بانتظار السعر', tripsActive: 'رحلات على الطريق', deliveredThisMonth: 'طلبات تم تسليمها', returnsThisMonth: 'الإرجاع', bookingsToBrowse: 'حجوزات يمكنك قبولها', ordersWithoutDriver: 'طلبات تحتاج إلى سائق', driversFree: 'سائقون متاحون', documentsExpiring: 'مستندات تنتهي قريبا', companiesWaiting: 'شركات بانتظار الموافقة',
-    pending_title: 'فريقنا يراجع شركتك', pending: 'يمكنك استخدام كل شيء بعد الموافقة. أضف مستنداتك الآن لتسريع ذلك.', rejected_title: 'لم تتم الموافقة على شركتك بعد', rejected: 'السبب: {reason}. عدل بياناتك أو أضف مستندات وسنراجعها مجددا.', documents: 'أضف المستندات', driver: 'يستخدم السائقون تطبيق الجوال' },
-});
-type Key = Exclude<Extract<keyof (typeof words)['en'], string>, 'hello'>;
-type Need = [count: Key, path: string, icon: IconName, quiet?: boolean];
-/** What needs attention for each kind of person, and where to do it. */
-const NEEDS: Record<'shipper' | 'carrier' | 'staff', Need[]> = {
-  shipper: [['bookingsNeedPrice', 'bookings', 'money', true], ['bookingsOpen', 'bookings', 'booking', true], ['tripsActive', 'tracking', 'truck', true]],
-  carrier: [['ordersWithoutDriver', 'orders', 'person'], ['bookingsToBrowse', 'browse', 'search', true], ['driversFree', 'drivers', 'people', true], ['documentsExpiring', 'papers', 'file'], ['tripsActive', 'tracking', 'truck', true]],
-  staff: [['companiesWaiting', 'companies', 'company'], ['bookingsNeedPrice', 'bookings', 'money'], ['ordersWithoutDriver', 'orders', 'person'], ['tripsActive', 'tracking', 'truck', true]],
-};
+type Graphs = Answer<'/dashboard/graphs'>;
+type Group = 'staff' | 'shipper' | 'carrier';
+type Period = Graphs['period'];
+type Word = Extract<keyof (typeof words)['en'], string>;
+
 export function Home() {
   const { base } = useApp(), t = useWords(words), me = useMe().data;
   if (!me) return null;
@@ -30,21 +20,88 @@ export function Home() {
   if (me.role === 'driver') return <Page title={t('driver')} narrow>{null}</Page>;
   return <Dashboard me={me} />;
 }
+
+const MAIN: Record<Group, [word: Word, path: string, icon: IconName]> = { staff: ['check_companies', 'companies', 'company'], shipper: ['new_booking', 'bookings/new', 'plus'], carrier: ['find_work', 'browse', 'search'] };
 function Dashboard({ me }: { me: Me }) {
-  const { base, f } = useApp(), t = useWords(words), c = useWords(common), ev = useWords(events), group = groupOf(me) as 'staff' | 'shipper' | 'carrier', board = useGet('/dashboard', undefined, { refreshInterval: 30_000 }).data, live = useGet('/tracking/live', undefined, { refreshInterval: 20_000 }).data?.items, now = useNow(60_000);
-  const hour = Number(new Date(now + 3 * 3_600_000).toISOString().slice(11, 13)), count = (k: Key) => board?.counts[k as 'tripsActive'], top = Math.max(1, ...board?.week.map((d) => d.orders) ?? [1]);
-  const row = (key: string, href: string, children: ReactNode) => <li key={key}><Link href={href} className="flex min-h-16 items-center gap-3 border-t border-line px-5 py-2.5 transition-colors hover:bg-ground-soft tab:px-6">{children}<Icon name="next" size={16} className="text-ink-faint" /></Link></li>;
+  const { base } = useApp(), t = useWords(words), group = groupOf(me) as Group, now = useNow(60_000), [period, setPeriod] = useState<Period>('days');
+  const graphs = useGet('/dashboard/graphs', { period }, { refreshInterval: 30_000 }), hour = Number(new Date(now + 3 * 3_600_000).toISOString().slice(11, 13)), [word, path, icon] = MAIN[group];
   return (
-    <Page title={t(hour < 12 ? 'hello_1' : hour < 18 ? 'hello_2' : 'hello_3', { name: me.fullName.split(' ')[0]! })} actions={group === 'shipper' ? <ButtonLink look="main" icon="plus" href={`${base}/bookings/new`}>{t('new_booking')}</ButtonLink> : group === 'carrier' ? <ButtonLink look="main" icon="search" href={`${base}/browse`}>{t('find_work')}</ButtonLink> : null}>
-      <Split side={<>
-        <Sheet title={t('month')}><dl className="grid grid-cols-2 gap-4">{(['deliveredThisMonth', 'returnsThisMonth'] as const).filter((k) => count(k) !== undefined).map((k) => <div key={k} className="flex flex-col-reverse justify-end"><dt className="text-small text-ink-soft">{t(k)}</dt><dd className="text-hero font-light">{f.number(count(k)!)}</dd></div>)}</dl></Sheet>
-        <Sheet title={t('week')}><ol className="flex h-28 items-end gap-1">{board?.week.map((d, n) => <li key={d.date} title={t('per_day', { date: f.date(d.date), n: d.orders })} className="flex h-full flex-1 flex-col justify-end"><span className="sr-only">{t('per_day', { date: f.date(d.date), n: d.orders })}</span><span aria-hidden className={`rounded-small transition-all duration-550 ${n === board.week.length - 1 ? 'bg-accent' : 'bg-route-next'}`} style={{ height: `${Math.max(3, (d.orders / top) * 100)}%` }} /></li>)}</ol>{board && <p className="mt-2 flex justify-between text-tiny text-ink-soft"><span>{f.date(board.week[0]!.date)}</span><span>{f.date(board.week.at(-1)!.date)}</span></p>}</Sheet>
-      </>}>
-        <Sheet title={t('now')} flush><ul className="pt-2">{NEEDS[group].map(([k, path, icon, quiet]) => <li key={k}><Link href={`${base}/${path}`} className="block border-t border-line px-5 py-3 transition-colors hover:bg-ground-soft tab:px-6"><Count icon={icon} value={count(k)} warn={!quiet}>{t(k)}</Count></Link></li>)}</ul></Sheet>
-        <Sheet title={t('road')} flush actions={!!live?.length && <ButtonLink small icon="map" href={`${base}/tracking`}>{t('open_map')}</ButtonLink>}>
-          {live && !live.length ? <p className="px-6 pt-2 pb-6 text-ink-soft">{t('no_road')}</p> : <ul className="pt-2">{live?.slice(0, 6).map((x) => { const stop = x.stops.find((q) => q.id === x.event.stopId); return row(x.orderId, `${base}/tracking?order=${x.orderId}`, <><span className="min-w-0 flex-1"><Code className="block text-small text-ink-soft">{x.number}</Code><span className="flex flex-wrap items-center gap-x-2"><EventTag type={x.event.type} text={ev(x.event.type)} /><span className="font-medium">{stop && t(x.event.type === 'loading' || x.event.type === 'unloading' ? 'at' : 'to', { place: stop.name })}</span></span></span>{stop?.eta && <Code className="text-lead font-light">{f.when(stop.eta)}</Code>}</>); })}</ul>}
-        </Sheet>
-        <Table label={t('recent')} list={{ items: board?.recent }} rowKey={(o) => o.id} href={(o) => `${base}/orders/${o.id}`} empty={t('no_orders')} columns={[{ title: t('recent'), main: true, cell: (o) => <Code>{o.number}</Code> }, { title: c('route'), cell: (o) => <Way from={o.from} to={o.to} /> }, { title: c('status'), cell: (o) => <OrderTag status={o.status} /> }]} />
-      </Split>
+    <Page title={t(hour < 12 ? 'hello_1' : hour < 18 ? 'hello_2' : 'hello_3', { name: me.fullName.split(' ')[0]! })} actions={<>
+      <Tabs label={t('period')} value={period} onChange={setPeriod} options={(['days', 'weeks', 'months'] as const).map((p) => [p, t(p)])} />
+      <ButtonLink look="main" icon={icon} href={`${base}/${path}`}>{t(word)}</ButtonLink></>}>
+      <Needs group={group} />
+      <Loaded of={graphs}>{(g) => <Widgets g={g} group={group} />}</Loaded>
     </Page>);
+}
+
+/** Work that waits for this person. Nothing is shown when nothing waits. */
+const NEEDS: Record<Group, [count: string, word: Word, path: string, icon: IconName][]> = {
+  staff: [['bookingsNeedPrice', 'need_price', 'bookings', 'money'], ['ordersWithoutDriver', 'need_driver', 'orders', 'person']],
+  shipper: [['bookingsNeedPrice', 'need_price', 'bookings', 'money']],
+  carrier: [['ordersWithoutDriver', 'need_driver', 'orders', 'person'], ['documentsExpiring', 'need_papers', 'papers', 'file']],
+};
+function Needs({ group }: { group: Group }) {
+  const { base } = useApp(), t = useWords(words), counts = useGet('/dashboard', undefined, { refreshInterval: 30_000 }).data?.counts as Record<string, number> | undefined, list = NEEDS[group].filter(([k]) => counts?.[k]);
+  if (!list.length) return null;
+  return <ul aria-label={t('needs')} className="fade flex flex-wrap gap-2">{list.map(([k, word, path, icon]) => <li key={k}><Link href={`${base}/${path}`} className="flex min-h-11 items-center gap-2 rounded-pill bg-warning-soft ps-4 pe-3 font-medium text-warning shadow-sheet transition-shadow hover:shadow-glass"><Icon name={icon} />{t(word, { n: counts![k]! })}<Icon name="next" size={16} /></Link></li>)}</ul>;
+}
+
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+type Card = { icon: IconName; word: Word; path: string; value: number; picture: ReactNode; note: ReactNode; money?: boolean };
+/** The names of the periods under a graph, short and long. */
+function useNames() {
+  const { f } = useApp(), t = useWords(words);
+  return (period: Period, start: string): [string, string] => period === 'days' ? [f.weekday(start), `${f.weekday(start)} ${f.date(start)}`] : period === 'weeks' ? [f.date(start), t('week_of', { date: f.date(start) })] : [f.month(start), f.monthYear(start)];
+}
+function Widgets({ g, group }: { g: Graphs; group: Group }) {
+  const { base, f } = useApp(), t = useWords(words), c = useWords(common), ev = useWords(events), name = useName(), names = useNames();
+  const series = (k: string) => g.series[k] ?? { now: [], before: 0 }, now = (k: string) => g.now[k] ?? 0;
+  /** Money is compared in riyals, so that a card never says "0 more". */
+  const change = (k: string, money?: boolean) => { const n = Math.round((sum(series(k).now) - series(k).before) / (money ? 100 : 1)), size = money ? `${f.short(Math.abs(n))} ${c('sar')}` : f.number(Math.abs(n)); return n ? t(n > 0 ? 'more' : 'less', { n: size }) : t('same'); };
+  const counted = (icon: IconName, word: Word, path: string, k: string, money?: boolean): Card => ({ icon, word, path, money, value: sum(series(k).now), picture: <MiniBars key={g.period} values={series(k).now} />, note: change(k, money) });
+  const parts = (icon: IconName, word: Word, path: string, a: number, b: number, note: string, value = a + b): Card => ({ icon, word, path, value, picture: <TwoParts a={a} b={b} />, note });
+  const closing = `${t('today', { n: now('closeToday') })} · ${t('later', { n: now('closeLater') })}`, truck = g.trucks, driving = truck.to_pickup + truck.in_transit + truck.arriving, stopped = truck.loading + truck.unloading;
+  const cards: Record<Group, () => Card[]> = {
+    staff: () => [counted('company', 'shippers', 'companies', 'shippers'), counted('truck', 'carriers', 'companies', 'carriers'), parts('person', 'approval', 'companies', now('shippersWaiting'), now('carriersWaiting'), t('approval_parts', { a: now('shippersWaiting'), b: now('carriersWaiting') })), counted('booking', 'accepted', 'bookings', 'accepted')],
+    shipper: () => [counted('check', 'accepted_by', 'bookings', 'accepted'), parts('booking', 'no_carrier', 'bookings', now('closeToday'), now('closeLater'), closing), parts('truck', 'road', 'tracking', driving, stopped, t('road_parts', { a: driving, b: stopped })), counted('order', 'delivered', 'orders', 'delivered')],
+    carrier: () => [parts('search', 'can_accept', 'browse', now('closeToday'), now('closeLater'), closing), counted('check', 'accepted_you', 'bookings', 'accepted'), parts('people', 'free', 'drivers', now('driversFree'), now('driversDriving'), t('free_parts', { n: now('driversDriving') }), now('driversFree')), counted('money', 'income', 'reports', 'income', true)],
+  };
+  const [title, a, aName, b, bName] = ({ staff: ['companies', 'shippers', 'shippers_short', 'carriers', 'carriers_short'], shipper: ['your_bookings', 'booked', 'booked', 'accepted', 'accepted_short'], carrier: ['work', 'offered', 'offered', 'accepted', 'accepted_you'] } as const)[group];
+  const slices = (['waiting', 'to_pickup', 'loading', 'in_transit', 'arriving', 'unloading'] as const).map((k) => ({ key: k, name: ev(k), n: truck[k], icon: k as IconName, colour: `var(--ev-${k.replace('_', '-')})` }));
+  const { now: share, before } = g.share, all = { staff: 'companies', shipper: 'bookings', carrier: 'browse' }[group], late = (n: number) => ({ animationDelay: `${n * 70}ms` }) as CSSProperties;
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 tab:gap-5 desk:grid-cols-4">{cards[group]().map((x, n) => <div key={x.word} className="rise min-w-0" style={late(n)}><Stat card={x} href={`${base}/${x.path}`} /></div>)}</div>
+      <div className="rise grid gap-5 desk:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]" style={late(3)}>
+        <Sheet title={t(title)} actions={<span className="flex flex-wrap gap-x-5 gap-y-1"><Series name={t(aName)}><Rolling value={sum(series(a).now)} show={f.number} /></Series><Series second name={t(bName)}><Rolling value={sum(series(b).now)} show={f.number} /></Series></span>}>
+          <Columns key={g.period} label={t(title)} a={t(aName)} b={t(bName)} items={g.starts.map((start, i) => { const [short, long] = names(g.period, start); return { name: short, long, a: series(a).now[i] ?? 0, b: series(b).now[i] ?? 0 }; })} />
+        </Sheet>
+        <Sheet title={t('trucks')}>{slices.some((x) => x.n) ? <PartsRing items={slices} unit={t('trips')} /> : <p className="text-ink-soft">{t('no_trucks')}</p>}</Sheet>
+      </div>
+      <div className="rise grid items-stretch gap-5 desk:grid-cols-3" style={late(5)}>
+        <Sheet title={t(({ staff: 'routes', shipper: 'who', carrier: 'where' } as const)[group])}>{g.top.length ? <Ranking items={g.top.map((x) => ({ key: x.company?.nameEn ?? `${x.from?.nameEn}-${x.to?.nameEn}`, name: x.company ? <bdi>{name(x.company)}</bdi> : x.to ? <Way from={name(x.from)} to={name(x.to)} /> : name(x.from), n: x.value }))} /> : <p className="text-ink-soft">{t(group === 'carrier' ? 'no_work' : 'no_top')}</p>}</Sheet>
+        <Sheet title={t(group === 'carrier' ? 'share_you' : 'share')}>{share.whole ? <div className="grid gap-4"><ShareRing part={share.part} whole={share.whole} text={t('of', { a: f.number(share.part), b: f.number(share.whole) })} />{before.whole > 0 && <p className="text-center text-small text-ink-soft">{t('share_before', { n: Math.round((before.part / before.whole) * 100) })}</p>}</div> : <p className="text-ink-soft">{t('share_none')}</p>}</Sheet>
+        <Sheet flush title={t(({ staff: 'approval', shipper: 'no_carrier', carrier: 'open_bookings' } as const)[group])} actions={g.waiting.length > 0 && <ButtonLink small href={`${base}/${all}`}>{t('see_all')}</ButtonLink>}>
+          {g.waiting.length ? <ul className="pt-2">{g.waiting.map((x) => (
+            <li key={x.id}><Link href={`${base}/${x.company ? 'companies' : 'bookings'}/${x.id}`} className="flex min-h-16 items-center gap-3 border-t border-line px-5 py-2.5 transition-colors hover:bg-ground-soft tab:px-6">
+              <span className="min-w-0 flex-1"><span className="block font-medium">{x.company ? <bdi>{name(x.company)}</bdi> : <Way from={name(x.from)} to={name(x.to)} />}</span>
+                <span className="block text-small text-ink-soft">{x.company ? `${c(x.company.kind)} · ${t('since', { time: f.when(x.at) })}` : <><bdi>{x.carrierHalalas === null ? x.number : f.money(x.carrierHalalas)}</bdi>{` · ${t('closes', { time: f.when(x.at) })}`}</>}</span></span>
+              <Icon name="next" size={16} className="text-ink-faint" /></Link></li>))}</ul>
+            : <p className="px-5 pt-2 pb-6 text-ink-soft tab:px-6">{t(({ staff: 'no_company', shipper: 'no_waiting', carrier: 'no_work' } as const)[group])}</p>}
+        </Sheet>
+      </div>
+    </>);
+}
+/** One big number with its small graph. The whole card opens the list behind it. */
+function Stat({ card, href }: { card: Card; href: string }) {
+  const { f } = useApp(), t = useWords(words), c = useWords(common);
+  /** Arabic writes a word for "thousand". It stands small beside the number, because the big size has no room for it. */
+  const riyals = (n: number) => { const [number, ...word] = f.short(n / 100).split(/\s/); return <>{number}<span className="ms-2 text-small font-normal [letter-spacing:0] text-ink-soft">{[...word, c('sar')].join(' ')}</span></>; };
+  return (
+    <Link href={href} className="flex h-full flex-col rounded-card bg-sheet p-4 shadow-sheet transition-[translate,box-shadow] duration-350 hover:-translate-y-0.5 hover:shadow-glass tab:p-5">
+      <span className="flex min-h-11 items-center gap-2.5"><span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-pill bg-accent-soft text-accent-press max-tab:hidden"><Icon name={card.icon} /></span><h2 className="font-medium">{t(card.word)}</h2></span>
+      <span className="mt-2 whitespace-nowrap text-page font-light tab:text-hero"><Rolling value={card.value} show={card.money ? riyals : f.number} /></span>
+      <span className="mt-auto pt-3">{card.picture}</span>
+      <span className="mt-2.5 text-small text-ink-soft">{card.note}</span>
+    </Link>);
 }

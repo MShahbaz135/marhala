@@ -12,6 +12,8 @@ export const theme = {
     ground: '#cddded', groundSoft: '#eef3f9', sheet: '#ffffff', control: '#e8eff7', controlPress: '#dbe5f1', line: '#d5dfea', lineStrong: '#a3b2c6',
     danger: '#b3261e', dangerSoft: '#fdeceb', warning: '#9a5200', warningSoft: '#fdf1e0', success: '#1f6b34', successSoft: '#e6f4ea',
     mapSea: '#cddded', mapLand: '#fbfcfe', mapOther: '#e2e9f1', mapBorder: '#cfdae6', mapRoad: '#d9e2ec', routeNext: '#a9c5ff', routeLater: '#7f93b0',
+    /** Graphs: `accent` is the first series and the newest bar, these are the second series and the older bars. Always with a name beside them. */
+    graphSecond: '#7fa6ee', graphPale: '#a9c5ff',
   },
   /** What a truck is doing now. Never a status such as late, on time or no signal. */
   event: { waiting: '#51607a', to_pickup: '#44536b', loading: '#9a5200', in_transit: '#0a5cff', arriving: '#7a2fd0', unloading: '#00736a', finished: '#1f6b34', cancelled: '#b3261e' },

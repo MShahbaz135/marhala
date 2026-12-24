@@ -51,7 +51,7 @@ const Shape = ({ kind }: { kind: Vehicle }) => kind === 'van' ? (
 export function Roads() {
   const { locale } = useApp(), lane = locale === 'ar' ? -LANE : LANE;
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-accent">
+    <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
       <style>{MOVES}</style>
       <div className="absolute inset-0 max-tab:-start-20 max-tab:-end-25 max-tab:bottom-auto max-tab:h-100">
         <svg viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" className="mirror block size-full overflow-visible">

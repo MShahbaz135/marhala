@@ -9,6 +9,7 @@
   --color-ground: var(--c-ground); --color-ground-soft: var(--c-ground-soft); --color-sheet: var(--c-sheet); --color-control: var(--c-control); --color-control-press: var(--c-control-press); --color-line: var(--c-line); --color-line-strong: var(--c-line-strong);
   --color-danger: var(--c-danger); --color-danger-soft: var(--c-danger-soft); --color-warning: var(--c-warning); --color-warning-soft: var(--c-warning-soft); --color-success: var(--c-success); --color-success-soft: var(--c-success-soft);
   --color-map-sea: var(--c-map-sea); --color-map-land: var(--c-map-land); --color-map-other: var(--c-map-other); --color-map-border: var(--c-map-border); --color-map-road: var(--c-map-road); --color-route-next: var(--c-route-next); --color-route-later: var(--c-route-later);
+  --color-graph-second: var(--c-graph-second); --color-graph-pale: var(--c-graph-pale);
   --color-tone: var(--tone);
   --text-tiny: var(--fs-tiny); --text-tiny--line-height: 1.45; --text-small: var(--fs-small); --text-small--line-height: 1.5; --text-body: var(--fs-body); --text-body--line-height: 1.5; --text-strong: var(--fs-strong); --text-strong--line-height: 1.5; --text-lead: var(--fs-lead); --text-lead--line-height: 1.45;
   --text-title: var(--fs-title); --text-title--line-height: 1.35; --text-title--letter-spacing: var(--tight-title); --text-heading: var(--fs-heading); --text-heading--line-height: 1.3; --text-heading--letter-spacing: var(--tight-title);
@@ -38,9 +39,15 @@
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 @keyframes slide-in { from { transform: translateX(calc(100% * var(--way, 1))); } }
 @keyframes fade { from { opacity: 0; } }
+@keyframes bar-up { from { transform: scaleY(0); } }
+@keyframes spread { from { transform: scaleX(0); } }
+@keyframes draw { from { stroke-dasharray: 0 100; } }
 @keyframes breathe { 50% { opacity: .45; } }
 @utility rise { animation: rise var(--slow) var(--ease) backwards; }
 @utility slide-in { animation: slide-in var(--slow) var(--ease); &:where(:dir(rtl)) { --way: -1; } }
 @utility fade { animation: fade var(--normal) var(--ease); }
+@utility bar-up { transform-origin: bottom; animation: bar-up var(--slow) var(--ease) backwards; }
+@utility spread { transform-origin: left; animation: spread var(--slow) var(--ease) backwards; &:where(:dir(rtl)) { transform-origin: right; } }
+@utility draw { animation: draw var(--slow) var(--ease) backwards; }
 @utility breathe { animation: breathe 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

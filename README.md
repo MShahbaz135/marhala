@@ -80,7 +80,7 @@ An iPhone build needs a Mac or Expo's cloud service. Before the first release in
 - **A line that starts with `[X]`** says what is missing and what to do. Then run `pnpm dev` again.
 - **You want to use your own PostgreSQL programs**: add `POSTGRES_BIN=<the folder with pg_ctl.exe>` to `.env`.
 - **A port is in use**: this project uses 3000, 4000, 5440 and 6390 (and 8081 or 8090 for the mobile app). The tests also use 3100, 4100 and 4200.
-- **Start again with fresh demo data**: `pnpm db:reset`. This deletes all data in this project's local database.
+- **Start again with fresh demo data**: `pnpm db:reset`. This deletes all data in this project's local database. Add `--history` (`pnpm db:reset --history`) for an invented year before today, so that the graphs are full.
 - **Stop PostgreSQL and Redis**: `pnpm services:stop`. They keep running after you close `pnpm dev`, and your data stays.
 - **You start using Docker later**: the project stays with `.local` as long as that folder exists. Stop the services and delete the folder to move to Docker with new demo data.
 

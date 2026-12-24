@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { todayInRiyadh } from '../src/common/numbers';
 import * as t from '../src/db/schema';
+import { bucketsOf } from '../src/reports/graphs';
 import { csvCell } from '../src/reports/reports';
 import { startApp, World } from './helpers';
 
@@ -138,5 +139,71 @@ describe('finished, returned and cancelled orders', () => {
     await shop.shipper.api('post', `/bookings/${booking.id}/cancel`, { reason: 'Not needed' }, 200);
     expect((await rows(shop.shipper))[0]!.price.totalHalalas).toBeNull();
     expect((await shop.shipper.api('get', '/reports/summary')).body).toMatchObject({ money: { totalHalalas: 0 }, topRoutes: [], orders: { byStatus: { cancelled: 1 } } });
+  });
+});
+
+describe('the graphs of the dashboard', () => {
+  const days = (n: number) => new Date(Date.now() - n * 86_400_000);
+  type Graphs = { starts: string[]; series: Record<string, { now: number[]; before: number }>; now: Record<string, number>; share: { now: object; before: object }; top: { value: number }[]; waiting: { id: string; number: string | null; carrierHalalas: number | null }[]; trucks: Record<string, number> };
+  const graphs = async (who: Who, period = 'days') => (await who.api('get', `/dashboard/graphs?period=${period}`)).body as Graphs;
+  const sum = (s: { now: number[] }) => s.now.reduce((a, b) => a + b, 0);
+
+  it('cuts the time into 7 days, 8 weeks and 12 months that end today', () => {
+    expect(bucketsOf('days', '2026-03-02').starts).toEqual(['2026-02-24', '2026-02-25', '2026-02-26', '2026-02-27', '2026-02-28', '2026-03-01', '2026-03-02']);
+    const weeks = bucketsOf('weeks', '2026-03-02').starts;
+    expect([weeks.length, weeks[0], weeks.at(-1)]).toEqual([8, '2026-01-06', '2026-02-24']); // the last week is 24 February to 2 March
+    const months = bucketsOf('months', '2026-03-31').starts;
+    expect([months.length, months[0], months.at(-1)]).toEqual([12, '2025-04-01', '2026-03-01']);
+  });
+
+  it('shows a shipper who accepted, and what still waits', async () => {
+    const shop = await w.market();
+    const first = await shop.book(), old = await shop.book(), last = await shop.book({ vehicleCount: 3 }), open = await shop.book();
+    for (const b of [first, old, last]) await shop.carrier.api('post', `/bookings/${b.id}/accept`, undefined, 200);
+    await w.db.q.update(t.bookings).set({ createdAt: days(10), acceptedAt: days(9) }).where(eq(t.bookings.id, old.id)); // before the 7 days
+    await w.db.q.update(t.bookings).set({ createdAt: days(2), acceptedAt: days(1) }).where(eq(t.bookings.id, first.id));
+    const g = await graphs(shop.shipper);
+    expect(g.starts.at(-1)).toBe(todayInRiyadh());
+    expect(g.series.booked).toEqual({ now: [0, 0, 0, 0, 1, 0, 2], before: 1 });
+    expect(g.series.accepted).toEqual({ now: [0, 0, 0, 0, 0, 1, 1], before: 1 });
+    expect(g.share).toEqual({ now: { part: 2, whole: 3 }, before: { part: 1, whole: 1 } });
+    expect(g.top).toEqual([{ from: null, to: null, company: { nameEn: shop.carrier.company.nameEn, nameAr: shop.carrier.company.nameAr }, value: 2 }]);
+    expect(g.now.closeToday! + g.now.closeLater!).toBe(1);
+    expect(g.waiting).toMatchObject([{ id: open.id, number: open.number, from: { nameEn: 'Riyadh' }, to: { nameEn: 'Jeddah' }, carrierHalalas: null }]); // the carrier's pay is not for the shipper
+    expect(g.trucks).toMatchObject({ waiting: 5, in_transit: 0 });
+    for (const period of ['weeks', 'months']) expect([period, sum((await graphs(shop.shipper, period)).series.booked!)]).toEqual([period, 4]);
+    await shop.shipper.api('get', '/dashboard/graphs?period=years', undefined, 400);
+    await shop.man.api('get', '/dashboard/graphs', undefined, 403);
+  });
+
+  it('shows a carrier only the work it may see, and its own income', async () => {
+    const shop = await w.market(), other = await w.company('carrier');
+    const mine = await shop.book({ vehicleCount: 3 });
+    await shop.carrier.api('post', `/bookings/${mine.id}/accept`, undefined, 200);
+    await w.db.q.update(t.bookings).set({ carrierHalalas: 100_001 }).where(eq(t.bookings.id, mine.id));
+    const [one, two] = await w.db.q.select().from(t.orders).where(eq(t.orders.bookingId, mine.id)).orderBy(t.orders.vehicleNo);
+    await w.db.q.update(t.orders).set({ status: 'delivered', completedAt: new Date() }).where(eq(t.orders.id, one!.id));
+    await w.db.q.update(t.orders).set({ status: 'cancelled', completedAt: new Date() }).where(eq(t.orders.id, two!.id));
+    const before = await graphs(other), secret = await shop.book({ visibility: 'chosen', carrierIds: [shop.carrier.company.id] });
+    const g = await graphs(shop.carrier), theirs = await graphs(other);
+    expect(sum(g.series.income!)).toBe(33_335); // the first of three vehicles takes the remainder
+    expect([sum(g.series.accepted!), g.now.driversFree, g.now.driversDriving, g.trucks.waiting]).toEqual([1, 1, 0, 1]);
+    expect(g.waiting.find((b) => b.id === secret.id)?.carrierHalalas).toBeGreaterThan(0);
+    expect(theirs.waiting.map((b) => b.id)).not.toContain(secret.id);
+    expect([theirs.series.offered, theirs.share.now, theirs.now.closeToday! + theirs.now.closeLater!]).toEqual([before.series.offered, before.share.now, before.now.closeToday! + before.now.closeLater!]);
+    expect(sum(g.series.offered!)).toBe(sum(theirs.series.offered!) + 1);
+    expect([sum(theirs.series.income!), sum(theirs.series.accepted!), theirs.trucks.waiting]).toEqual([0, 0, 0]);
+  });
+
+  it('shows staff the new companies and who waits for approval', async () => {
+    const before = await graphs(staff);
+    const [late] = await w.db.q.insert(t.companies).values({ kind: 'carrier', nameEn: 'Slow Trucks', nameAr: 'شاحنات بطيئة', crNumber: '4040404040', phone: '+966110000000', email: 'slow@example.com', createdAt: days(400) }).returning();
+    await w.db.q.insert(t.companies).values({ kind: 'shipper', nameEn: 'New Shop', nameAr: 'متجر جديد', crNumber: '4040404041', phone: '+966110000000', email: 'new@example.com' });
+    const g = await graphs(staff);
+    expect([sum(g.series.shippers!) - sum(before.series.shippers!), sum(g.series.carriers!) - sum(before.series.carriers!)]).toEqual([1, 0]);
+    expect([g.now.shippersWaiting! - before.now.shippersWaiting!, g.now.carriersWaiting! - before.now.carriersWaiting!]).toEqual([1, 1]);
+    expect(g.waiting[0]).toMatchObject({ id: late!.id, company: { nameEn: 'Slow Trucks', kind: 'carrier' }, number: null });
+    expect((await graphs(staff, 'months')).series.carriers!.before).toBeGreaterThanOrEqual(1);
+    expect(g.top[0]).toMatchObject({ from: { nameEn: 'Riyadh' }, to: { nameEn: 'Jeddah' } });
   });
 });

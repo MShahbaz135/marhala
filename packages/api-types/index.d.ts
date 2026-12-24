@@ -1522,6 +1522,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dashboard/graphs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The graphs of the first screen
+         * @description Numbers of your own company. Staff see the whole platform.
+         */
+        get: operations["graphs_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/reports/orders": {
         parameters: {
             query?: never;
@@ -3873,6 +3893,89 @@ export interface components {
                  */
                 updatedAt: string;
             }[];
+        };
+        GraphsDto: {
+            /** @enum {string} */
+            period: "days" | "weeks" | "months";
+            /** @description First day of every bucket, in Riyadh time */
+            starts: string[];
+            /** @description Staff: shippers, carriers, accepted. Shipper: booked, accepted, delivered. Carrier: offered, accepted, income (halalas of finished orders) */
+            series: {
+                [key: string]: {
+                    /** @description One number for every bucket */
+                    now: number[];
+                    /** @description The total of the same time before the period */
+                    before: number;
+                };
+            };
+            /** @description Staff: shippersWaiting, carriersWaiting. Shipper: closeToday, closeLater. Carrier: closeToday, closeLater, driversFree, driversDriving */
+            now: {
+                [key: string]: number;
+            };
+            /** @description Of the bookings made in the period: how many were accepted. Carrier: accepted by you, of those you could see */
+            share: {
+                now: {
+                    part: number;
+                    whole: number;
+                };
+                before: {
+                    part: number;
+                    whole: number;
+                };
+            };
+            /** @description Staff: busiest routes. Shipper: who accepts your bookings. Carrier: cities with work now */
+            top: {
+                from: {
+                    nameEn: string;
+                    nameAr: string;
+                } | null;
+                to: {
+                    nameEn: string;
+                    nameAr: string;
+                } | null;
+                company: {
+                    nameEn: string;
+                    nameAr: string;
+                } | null;
+                value: number;
+            }[];
+            /** @description Staff: companies that wait for approval, `at` is when they signed up. Others: open bookings, `at` is when they close */
+            waiting: {
+                /** Format: uuid */
+                id: string;
+                number: string | null;
+                company: {
+                    nameEn: string;
+                    nameAr: string;
+                    /** @enum {string} */
+                    kind: "shipper" | "carrier";
+                } | null;
+                from: {
+                    nameEn: string;
+                    nameAr: string;
+                } | null;
+                to: {
+                    nameEn: string;
+                    nameAr: string;
+                } | null;
+                /**
+                 * Format: date-time
+                 * @example 2026-12-23T08:00:00.000Z
+                 */
+                at: string;
+                carrierHalalas: number | null;
+            }[];
+            /** @description How many trucks do what now */
+            trucks: {
+                waiting: number;
+                to_pickup: number;
+                loading: number;
+                in_transit: number;
+                arriving: number;
+                unloading: number;
+                finished: number;
+                cancelled: number;
+            };
         };
         ReportPageDto: {
             items: {
@@ -7987,6 +8090,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardDto"];
+                };
+            };
+            /** @description `company_not_approved`: Your company is waiting for approval. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    graphs_read: {
+        parameters: {
+            query?: {
+                /** @description 7 days, 8 weeks or 12 months, the running one included */
+                period?: "days" | "weeks" | "months";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphsDto"];
+                };
+            };
+            /** @description `validation`: Some fields are not correct. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
                 };
             };
             /** @description `company_not_approved`: Your company is waiting for approval. */

@@ -6,6 +6,7 @@ import { frame, project } from '@freight/map-data';
 import { inOrder, isStanding, locate, matches, part, pointAt, railOf, routeOf, Trip, withNewPosition } from '../src/features/tracking/geometry';
 import { urlOf } from '../src/lib/api';
 import { fill, fromLocalInput, makeFormat, toLocalInput } from '../src/lib/i18n';
+import { scaleTop } from '../src/ui/scale';
 
 const files = (readdirSync('src', { recursive: true, encoding: 'utf8' })).filter((f) => /\.tsx?$/.test(f));
 describe('texts', () => {
@@ -35,6 +36,10 @@ describe('numbers and times', () => {
     expect(en.span(134)).toBe('2 hrs 14 min'.replace('hrs', en.span(134).split(' ')[1]!).replace('min', en.span(134).split(' ')[3]!));
   });
   it('keep the time that a person typed', () => { expect(fromLocalInput('2026-12-30T08:00')).toBe('2026-12-30T05:00:00.000Z'); expect(toLocalInput(new Date('2026-12-30T05:00:00Z'))).toBe('2026-12-30T08:00'); });
+});
+describe('graphs', () => {
+  it('have whole numbers on four lines, with little empty room', () => { expect([0, 3, 4, 5, 9, 13, 130, 4100].map(scaleTop)).toEqual([4, 4, 4, 8, 12, 16, 160, 6000]); });
+  it('shorten big numbers', () => { expect(makeFormat('en').short(9999)).toBe('9,999'); expect(makeFormat('en').short(80_250)).toMatch(/^80\.3K$/i); expect(makeFormat('ar').short(80_250)).toMatch(/^80\.3\s/); });
 });
 describe('addresses of the API', () => {
   it('put values in the path or the query and leave out empty ones', () => { expect(urlOf('/orders/{id}/track', { id: 'a b', maxPoints: 5, search: '', from: undefined })).toBe('/orders/a%20b/track?maxPoints=5'); });
