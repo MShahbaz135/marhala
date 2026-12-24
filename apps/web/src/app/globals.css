@@ -1,0 +1,46 @@
+@import "tailwindcss";
+/* The design rule (docs/DESIGN.md) as Tailwind names. Everything that is not in packages/brand is switched off, so a wrong colour or size does not exist here. */
+@theme inline {
+  --color-*: initial; --text-*: initial; --font-*: initial; --radius-*: initial; --shadow-*: initial; --ease-*: initial; --tracking-*: initial; --font-weight-*: initial; --breakpoint-*: initial;
+  --breakpoint-tab: 700px; --breakpoint-desk: 1080px; --breakpoint-wide: 1400px;
+  --color-transparent: transparent; --color-current: currentColor;
+  --color-accent: var(--c-accent); --color-accent-press: var(--c-accent-press); --color-accent-soft: var(--c-accent-soft); --color-on-accent: var(--c-on-accent);
+  --color-ink: var(--c-ink); --color-ink-soft: var(--c-ink-soft); --color-ink-faint: var(--c-ink-faint); --color-on-ink: var(--c-on-ink);
+  --color-ground: var(--c-ground); --color-ground-soft: var(--c-ground-soft); --color-sheet: var(--c-sheet); --color-control: var(--c-control); --color-control-press: var(--c-control-press); --color-line: var(--c-line); --color-line-strong: var(--c-line-strong);
+  --color-danger: var(--c-danger); --color-danger-soft: var(--c-danger-soft); --color-warning: var(--c-warning); --color-warning-soft: var(--c-warning-soft); --color-success: var(--c-success); --color-success-soft: var(--c-success-soft);
+  --color-map-sea: var(--c-map-sea); --color-map-land: var(--c-map-land); --color-map-other: var(--c-map-other); --color-map-border: var(--c-map-border); --color-map-road: var(--c-map-road); --color-route-next: var(--c-route-next); --color-route-later: var(--c-route-later);
+  --color-tone: var(--tone);
+  --text-tiny: var(--fs-tiny); --text-tiny--line-height: 1.45; --text-small: var(--fs-small); --text-small--line-height: 1.5; --text-body: var(--fs-body); --text-body--line-height: 1.5; --text-strong: var(--fs-strong); --text-strong--line-height: 1.5; --text-lead: var(--fs-lead); --text-lead--line-height: 1.45;
+  --text-title: var(--fs-title); --text-title--line-height: 1.35; --text-title--letter-spacing: var(--tight-title); --text-heading: var(--fs-heading); --text-heading--line-height: 1.3; --text-heading--letter-spacing: var(--tight-title);
+  --text-page: var(--fs-page); --text-page--line-height: 1.25; --text-page--letter-spacing: var(--tight-page); --text-hero: var(--fs-hero); --text-hero--line-height: 1; --text-hero--letter-spacing: var(--tight-hero);
+  --font-weight-light: 300; --font-weight-normal: 400; --font-weight-medium: 500; --font-weight-semibold: 600;
+  --radius-small: var(--r-small); --radius-control: var(--r-control); --radius-card: var(--r-card); --radius-pill: var(--r-pill);
+  --shadow-glass: var(--sh-glass); --shadow-sheet: var(--sh-sheet); --ease-sky: var(--ease);
+  --default-transition-duration: var(--fast); --default-transition-timing-function: var(--ease);
+}
+@layer base {
+  :root { --tight-title: -.02em; --tight-page: -.025em; --tight-hero: -.05em; }
+  :lang(ar) { --tight-title: 0; --tight-page: 0; --tight-hero: 0; }
+  html { background: var(--c-ground); color: var(--c-ink); font-size: 16px; -webkit-text-size-adjust: 100%; } /* design-ok: rem base for Tailwind spacing */
+  body { min-height: 100dvh; font-size: var(--fs-body); line-height: 1.5; font-variant-numeric: tabular-nums; }
+  h1, h2, h3 { text-wrap: balance; }
+  button, input, select, textarea { font: inherit; letter-spacing: inherit; }
+  button, select, summary { cursor: pointer; }
+  :disabled { cursor: not-allowed; }
+  ::placeholder { color: var(--c-ink-faint); opacity: 1; }
+  :focus-visible { outline: 3px solid var(--c-accent); outline-offset: 2px; }
+  dialog { color: inherit; }
+}
+@utility glass { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); box-shadow: var(--sh-glass); }
+@utility no-bar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+@utility mirror { &:where(:dir(rtl) *, :dir(rtl)) { transform: scaleX(-1); } }
+@utility ltr-only { direction: ltr; unicode-bidi: isolate; }
+@keyframes rise { from { transform: translateY(24px); opacity: 0; } }
+@keyframes slide-in { from { transform: translateX(calc(100% * var(--way, 1))); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes breathe { 50% { opacity: .45; } }
+@utility rise { animation: rise var(--slow) var(--ease) backwards; }
+@utility slide-in { animation: slide-in var(--slow) var(--ease); &:where(:dir(rtl)) { --way: -1; } }
+@utility fade { animation: fade var(--normal) var(--ease); }
+@utility breathe { animation: breathe 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

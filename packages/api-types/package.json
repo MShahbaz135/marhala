@@ -1,0 +1,1 @@
+{ "name": "@freight/api-types", "private": true, "version": "0.1.0", "types": "index.d.ts", "exports": { ".": { "types": "./index.d.ts" } }, "description": "Types of the API, made from docs/openapi.json by `pnpm openapi`. Never edit by hand." }

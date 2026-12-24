@@ -1,0 +1,16 @@
+# PostgreSQL and Redis for this project only. The ports are unusual on purpose, so nothing meets another project on this computer.
+name: freight
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: freight, POSTGRES_PASSWORD: freight, POSTGRES_DB: freight }
+    ports: ["127.0.0.1:5440:5432"]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U freight"], interval: 2s, timeout: 3s, retries: 30 }
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"] # GPS points that wait for the worker survive a restart
+    ports: ["127.0.0.1:6390:6379"]
+    volumes: ["redis:/data"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 2s, timeout: 3s, retries: 30 }
+volumes: { postgres: {}, redis: {} }

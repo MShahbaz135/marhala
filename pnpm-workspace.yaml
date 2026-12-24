@@ -1,0 +1,13 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+allowBuilds:
+  argon2: true
+  "@swc/core": true
+  esbuild: true
+  sharp: true
+  "@embedded-postgres/darwin-arm64": true
+  "@embedded-postgres/linux-x64": true
+  "@embedded-postgres/windows-x64": true
+  "@nestjs/core": false
+onlyBuiltDependencies: [argon2, "@swc/core", esbuild, sharp, "@embedded-postgres/darwin-arm64", "@embedded-postgres/linux-x64", "@embedded-postgres/windows-x64"]

@@ -1,0 +1,32 @@
+# Brief 002: the remaining backend modules
+
+**You are the developer. The team lead owns** `bookings/`, `orders/`, `tracking/`, `pricing/`, `db/`, `auth/`, `common/`, `settings/settings.ts` and `notifications/notify.ts` and is changing them right now. **Do not edit those.** The tables are ready in `src/db/schema.ts` (migration 0004). If you truly need a change there, write it in your report.
+
+**Read first:** `AGENTS.md`, `src/db/schema.ts`, `src/common/{access,dto,errors,docs}.ts`, `src/products/*`, `src/companies/*`, `src/settings/settings.ts`, `src/notifications/notify.ts`, `test/helpers.ts`, `test/products.test.ts`. Copy their style: short code, one service + one controller, zod DTOs, `@Doc` on each route, simple English.
+
+`@Needs('<permission>')` protects a staff change (see `common/access.ts`). `logActivity(tx, actor.id, ...)` for every staff change. Another company's record is always 404.
+
+## Build
+1. **Carrier groups** (`src/companies/carrier-groups.ts`, tag Companies, shipper): `GET /carrier-groups` (each with its carriers `{id,nameEn,nameAr}`), `POST` `{name, carrierIds[]}` 201, `PATCH /:id` (name and/or the full carrierIds list), `DELETE /:id`. Carriers must be approved carrier companies.
+2. **Product categories and units** (`src/products`): `GET/POST/PATCH/DELETE /product-categories` (nameEn, nameAr). Products get `categoryId` (nullable, must be own) and `unit` in create, update and answers, filter `categoryId` in the list. CSV import accepts two optional extra columns at the end: `unit` and `category` (English category name, created when new). The old 6-column file must still work.
+3. **Locations import** (`src/places`): `POST /locations/import {csv}`, header `name,address,city,lat,lng,contactName,contactPhone`, `city` is the English or Arabic city name. All or nothing with `[{row,field,problem}]`, like products. New locations use `readSettings` for the default radii when the body or file gives none.
+4. **Driver and vehicle documents** (`src/fleet`): `GET/POST /drivers/:id/documents`, `GET/POST /vehicles/:id/documents`, `DELETE /fleet-documents/:id`. kind one of driving_licence, id_card, registration, insurance, periodic_inspection, other; fileId, expiresOn. `GET /documents/expiring` (carrier: own; staff: all): licences, registrations, fleet documents and company documents that are expired or expire within `documentAlertDays`, oldest first, each `{kind, ownerType: driver|vehicle|company, ownerId, ownerName, companyId, companyName, expiresOn, expired}`.
+   Files: a company member of the owner and staff must be able to open them (`src/files/files.ts` decides who may read; you may edit that one file for this).
+5. **Notifications** (`src/notifications/notifications.controller.ts`): `GET /notifications?unread&cursor&limit` (own, newest first), `GET /notifications/count` `{unread}`, `POST /notifications/read` `{ids?: number[]}` (all when left out). Every signed-in role, also pending. Call `notify` in `companies.ts`: staff get `company_waiting` when a company signs up or a rejected one edits (sign-up lives in `auth.service.ts`: leave that one to the lead and say so), the company gets `company_approved` / `company_rejected`.
+6. **Settings** (`src/settings/settings.controller.ts`): `GET /settings` staff, `PATCH /settings` staff `@Needs('settings')`, any subset, checked together with the saved values (outer > inner), logged. `GET /support` for every signed-in user: supportPhone, supportEmail.
+7. **Staff users** (`src/admin/staff.ts`, `staff_admin` only): `GET /admin/staff`, `POST /admin/staff` (fullName, phone, email, password min 10, role staff_admin|staff_agent, permissions[]), `PATCH /admin/staff/:id` (role, permissions, isActive; not yourself; the last active staff_admin cannot be removed). Blocking closes the open sessions, as in `companies.updateMember`. Also `PATCH /admin/users/:id {isActive}` `@Needs('users')` for customer users (never staff users).
+   Logged with what changed. `GET /auth/me` already exists: the lead adds `permissions` to it.
+8. **My profile** (`src/auth` is the lead's, so put it in `src/companies/profile.ts`): `PATCH /profile {fullName?, email?, locale?}`, `POST /profile/password {current, next}` (closes the user's other sessions).
+9. **Dashboard and reports** (`src/reports/`):
+   - `GET /dashboard`: one answer shape for all roles, filled by group and own company: `{ counts: {key: number}, week: [{date, orders}] (last 14 days in Riyadh time), recent: last 5 orders {id, number, status, from, to, updatedAt} }`. Shipper counts: bookingsOpen, bookingsNeedPrice, tripsActive, deliveredThisMonth, returnsThisMonth. Carrier: bookingsToBrowse, ordersWithoutDriver, tripsActive, driversFree, documentsExpiring, deliveredThisMonth. Staff: companiesWaiting, bookingsNeedPrice, ordersWithoutDriver, tripsActive, deliveredThisMonth, returnsThisMonth.
+   - `GET /reports/orders?from&to&companyId&status&cursor&limit` and `GET /reports/orders.csv` with the same filters (dates are Riyadh days, at most 366 days). Columns: number, booking, shipper, carrier, driver, plate, from, to, stops, kind, status, createdAt, completedAt, packages, delivered, and money the reader may see (**carriers see only the carrier's amount, shippers only freight, VAT and total, staff all including margin**: reuse `showPrice` from `bookings.controller.ts`). Put money on the row only when the booking has one vehicle; otherwise divide exactly with the remainder on the first vehicle, so the sum of the rows equals the booking. Staff need `@Needs('reports')`.
+   - `GET /reports/summary?from&to&companyId`: totals: orders by status, packages delivered / returned / missing, distinct drivers, money totals the reader may see, top 5 routes by orders.
+   CSV cells that start with `= + - @` get a leading `'`. Arabic must open correctly in Excel: start with a BOM.
+
+## Tests
+One test file per area. Prove each rule, wrong role 403, other company 404, no permission 403, Arabic text. **Run only your own files while working**, then the whole suite once at the end:
+`TEST_DATABASE_URL=postgres://freight:freight@localhost:5440/agent_test TEST_REDIS_URL=redis://localhost:6390/8 npx vitest run <files>`
+Before you finish: `npx tsc --noEmit -p .` is clean, `test/routes`-style lists that name every route are updated if a test asks for it, and `git commit` on your branch (`git -c user.name=freight -c user.email=dev@example.com commit`).
+
+## Report (at most 25 lines)
+What is done, anything left out and why, anything you need from the lead.

@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "blocked_by_staff" boolean DEFAULT false NOT NULL;

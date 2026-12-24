@@ -1,0 +1,40 @@
+# The design rule
+
+**Approved by the owner on 23 December 2026. Name: "Open sky". It is a hard rule for the web app, the mobile app and every printed paper.**
+A new screen needs no approval when it follows this page. A screen that breaks it is a fault, and `pnpm design:check` stops it.
+
+All values live in `packages/brand/src/theme.ts`. Web reads them as CSS variables and Tailwind names, mobile reads the same object. Nobody types a colour, a font, a font size, a corner or a shadow anywhere else.
+
+## Look
+- **Font:** Alexandria, for English and Arabic. Weights 300, 400, 500, 600. No other font.
+- **Sizes:** tiny 12, small 13, body 14, strong 15, lead 17, title 19, heading 21, page 28, hero 54. No other size. Hero is for one big number or time, in weight 300. Numbers that change use equal-width digits.
+- **Colour:** one brand colour (`accent`) for the main action, the active route and focus. Text is `ink`, second text `inkSoft`. `danger`, `warning` and `success` only for messages. Eight event colours say what a truck does now.
+- **Ground:** the page is the soft blue `ground` or the map. Content sits on white sheets with a 24 corner, or on glass above the map. No borders around cards, no gradients, no grey boxes.
+- **Pills:** buttons, tabs, filters and inputs are full pills or a 14 corner, 44 or 48 high. The chosen tab is an `ink` pill that slides. One main (accent) button per screen.
+- **Lists** are rows on one sheet with thin `line` dividers, not a grid of small cards.
+- **Icons:** one line style, 1.75 thick, round ends, 20 or 24 large. Icons that point (back, next, truck) mirror in Arabic.
+
+## Motion
+- One easing, `cubic-bezier(.22,1,.36,1)`; 200, 350 or 550 ms. Movement answers a person or shows a real change (a truck moves, a card opens, a stop is done). Nothing moves only for decoration.
+- "Reduce motion" switches all of it off.
+
+## Words
+- Short, plain, sentence case. No ALL CAPS, no exclamation marks. A button says what it does: "Save place", and the message after it says "Place saved".
+- An error says what is wrong and what to do. An empty page says what to do first and has that button.
+- The **order number** is the first thing on every order card and page.
+
+## Trucks and orders
+- Show the **current event** (To pickup, Loading, In transit, Arriving, Unloading, Delivered), in its colour with its icon. **Never show Late, On time or No signal.** An old position is a dashed marker with "Updated 47 min ago".
+- **Several stops** are a rail: square = pickup, circle = delivery, filled = done, crossed = failed, and the truck between them. On the map the stops have numbers, the driven road is solid, the next leg is light, later legs are dotted.
+- A **return** says "Return of ORD0000012" beside its own number.
+
+## English and Arabic
+- Every text exists in both. Arabic is right to left and fully mirrored: use start and end, never left and right. Digits are 0-9 in both. Phone numbers, codes, plates and times stay left to right.
+- No letter spacing in Arabic.
+
+## Everybody can use it
+- Text contrast at least 4.5 to 1. Colour is never the only sign: there is also a word or a shape.
+- Everything works by keyboard with a visible focus ring. Touch targets are at least 44. Works from 360 px wide.
+
+## Mobile
+- Same theme, bottom sheet instead of side panel, one clear next action at the bottom of the screen, 56 high for the driver, because he wears gloves and stands in the sun.

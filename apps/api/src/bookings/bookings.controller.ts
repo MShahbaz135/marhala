@@ -1,0 +1,116 @@
+import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+import { Actor, Allow, CARRIER, Me, SHIPPER, STAFF, Needs } from '../common/access';
+import { Doc } from '../common/docs';
+import { halalas, IdParam, isoTime, name, pageOf, pageQuery, phone, time, toPage, uuid } from '../common/dto';
+import { bookingNo, orderNo } from '../common/numbers';
+import { bookingStatus, bookingVisibility, orderKind, orderStatus, stopKind, vehicleType } from '../db/schema';
+import { BookingsService } from './bookings.service';
+import { BookingImport, HEADER } from './import';
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+export class NewBookingDto extends createZodDto(z.object({
+  stops: z.array(z.object({
+    kind: z.enum(stopKind.enumValues), locationId: uuid,
+    receiverName: name.optional().describe('Left out: the contact person of the location'), receiverPhone: phone.optional(),
+  })).min(2).max(20).describe('In driving order. The first is a pickup and the last is a delivery'),
+  vehicleType: z.enum(vehicleType.enumValues), vehicleCount: z.int().min(1).max(50).default(1).describe('One order is created per vehicle'),
+  goodsDescription: text(200), weightKg: z.int().min(1).max(100_000).describe('Per vehicle'), notes: text(1000).optional(), isUrgent: z.boolean().default(false),
+  pickupAt: isoTime, closesAt: isoTime.describe('Carriers can accept until this time. Must be before pickup'),
+  deliverBy: isoTime.optional().describe('Promised delivery time. The driver sees it'),
+  visibility: z.enum(bookingVisibility.enumValues).default('all').describe('`all` carriers, the shipper\'s `approved` carriers, the carriers of `groups`, or `chosen` carriers'),
+  groupIds: z.array(uuid).max(50).default([]).describe('Only for `groups`'),
+  carrierIds: z.array(uuid).max(100).default([]).describe('Only for `chosen`'),
+  items: z.array(z.object({ vehicleNo: z.int().min(1).default(1), productId: uuid, quantity: z.int().min(1).max(500),
+    pickup: z.int().min(1).optional().describe('Number of the stop where it is loaded, counted from 1. Needed when there is more than one pickup'), delivery: z.int().min(1).optional().describe('The same for the stop where it is delivered'),
+  })).max(200).default([]).describe('Each unit becomes one package with its own code'),
+})) {}
+class PriceDto extends createZodDto(z.object({ carrierHalalasPerVehicle: halalas.min(100) })) {}
+class BookingImportDto extends createZodDto(z.object({ csv: z.string().min(1).max(1_000_000), check: z.boolean().default(false).describe('Test only, save nothing') })) {}
+class BookingImportResultDto extends createZodDto(z.object({ saved: z.boolean(), bookings: z.array(z.object({ ref: z.string(), number: z.string().nullable(), stops: z.int(), vehicles: z.int(), totalHalalas: halalas.nullable().describe('Empty: staff set the price') })) })) {}
+class CancelDto extends createZodDto(z.object({ reason: text(300) })) {}
+
+const company = z.object({ id: uuid, nameEn: z.string(), nameAr: z.string() });
+export const priceView = z.object({
+  carrierHalalas: halalas.nullable().describe('What the carrier receives. Hidden from shippers'),
+  marginHalalas: halalas.nullable().describe('Staff only'),
+  freightHalalas: halalas.nullable().describe('What the shipper pays before VAT. Hidden from carriers'),
+  vatHalalas: halalas.nullable(), totalHalalas: halalas.nullable(),
+});
+const base = z.object({
+  id: uuid, number: z.string().meta({ example: 'RFB-1042' }), status: z.enum(bookingStatus.enumValues), visibility: z.enum(bookingVisibility.enumValues),
+  shipper: company, carrier: company.nullable(), vehicleType: z.enum(vehicleType.enumValues), vehicleCount: z.int(), goodsDescription: z.string(), weightKg: z.int(),
+  isUrgent: z.boolean(), pickupAt: time, closesAt: time, deliverBy: time.nullable(), createdAt: time, price: priceView,
+});
+class BookingRowDto extends createZodDto(base.extend({ stops: z.array(z.object({ kind: z.enum(stopKind.enumValues), cityId: z.int(), name: z.string() })) })) {}
+class BookingPageDto extends createZodDto(pageOf(BookingRowDto.schema)) {}
+class BookingDto extends createZodDto(base.extend({
+  notes: z.string().nullable(), acceptedAt: time.nullable(), cancelledAt: time.nullable(), cancelReason: z.string().nullable(),
+  stops: z.array(z.object({ seq: z.int(), locationId: uuid.nullable(), kind: z.enum(stopKind.enumValues), name: z.string(), address: z.string(), cityId: z.int(), lat: z.number(), lng: z.number(), receiverName: z.string().nullable(), receiverPhone: z.string().nullable() })),
+  items: z.array(z.object({ vehicleNo: z.int(), productId: uuid.nullable(), pickupSeq: z.int(), deliverySeq: z.int(), sku: z.string(), nameEn: z.string(), nameAr: z.string(), quantity: z.int(), unitPriceHalalas: halalas })),
+  orders: z.array(z.object({ id: uuid, number: z.string(), parentNumber: z.string().nullable(), kind: z.enum(orderKind.enumValues), vehicleNo: z.int(), status: z.enum(orderStatus.enumValues) })).describe('Empty for a carrier that is only browsing'),
+})) {}
+class BookingListQuery extends createZodDto(pageQuery.extend({ status: z.enum(bookingStatus.enumValues).optional(), search: z.string().trim().max(100).optional().describe('Booking number, goods or place') })) {}
+class BrowseQuery extends createZodDto(pageQuery.extend({ vehicleType: z.enum(vehicleType.enumValues).optional(), fromCityId: z.coerce.number().int().optional(), toCityId: z.coerce.number().int().optional() })) {}
+
+type Row = Awaited<ReturnType<BookingsService['list']>>[number];
+/** One place decides who sees which part of the price. */
+export function showPrice(actor: Pick<Actor, 'group'>, b: Pick<Row, 'carrierHalalas' | 'marginHalalas' | 'vatHalalas' | 'totalHalalas'>) {
+  const hidden = { carrierHalalas: null, marginHalalas: null, freightHalalas: null, vatHalalas: null, totalHalalas: null };
+  if (b.carrierHalalas === null) return hidden;
+  const shipperPart = { freightHalalas: b.carrierHalalas + b.marginHalalas!, vatHalalas: b.vatHalalas, totalHalalas: b.totalHalalas };
+  if (actor.group === 'carrier') return { ...hidden, carrierHalalas: b.carrierHalalas };
+  if (actor.group === 'shipper') return { ...hidden, ...shipperPart };
+  return { carrierHalalas: b.carrierHalalas, marginHalalas: b.marginHalalas, ...shipperPart };
+}
+const view = (actor: Actor, b: Row) => ({
+  id: b.id, number: bookingNo(b.number), status: b.status, visibility: b.visibility, shipper: b.names.get(b.shipperId)!, carrier: b.carrierId ? b.names.get(b.carrierId)! : null,
+  vehicleType: b.vehicleType, vehicleCount: b.vehicleCount, goodsDescription: b.goodsDescription, weightKg: b.weightKg, isUrgent: b.isUrgent,
+  pickupAt: b.pickupAt, closesAt: b.closesAt, deliverBy: b.deliverBy, createdAt: b.createdAt, price: showPrice(actor, b),
+});
+const full = (actor: Actor, b: Awaited<ReturnType<BookingsService['get']>>) => ({
+  ...view(actor, b as never), notes: b.notes, acceptedAt: b.acceptedAt, cancelledAt: b.cancelledAt, cancelReason: b.cancelReason,
+  stops: b.stops.map((s) => ({ seq: s.seq, locationId: s.locationId, kind: s.kind, name: s.name, address: s.address, cityId: s.cityId, lat: s.lat, lng: s.lng, receiverName: s.receiverName, receiverPhone: s.receiverPhone })),
+  items: b.items.map((i) => ({ vehicleNo: i.vehicleNo, productId: i.productId, pickupSeq: i.pickupSeq, deliverySeq: i.deliverySeq, sku: i.sku, nameEn: i.nameEn, nameAr: i.nameAr, quantity: i.quantity, unitPriceHalalas: i.unitPriceHalalas })),
+  orders: b.orders.map((o) => ({ id: o.id, number: orderNo(o.number), kind: o.kind, parentNumber: o.parentId ? orderNo(b.orders.find((x) => x.id === o.parentId)!.number) : null, vehicleNo: o.vehicleNo, status: o.status })),
+});
+
+@ApiTags('Bookings')
+@Controller('bookings')
+export class BookingsController {
+  constructor(private bookings: BookingsService, private importer: BookingImport) {}
+
+  @Post() @Allow(...SHIPPER)
+  @Doc({ summary: 'Make a booking', details: 'Creates one order per vehicle and one package per unit. A truck visits only the stops where its own packages are loaded or unloaded. When the route has no rate, the status is `needs_price` until staff set one.', returns: BookingDto, status: 201, errors: ['validation', 'not_found', 'company_not_approved'] })
+  async create(@Me() me: Actor, @Body() b: NewBookingDto) { return full(me, await this.bookings.create(me, b)); }
+
+  @Post('import') @Allow(...SHIPPER)
+  @Doc({ summary: 'Many bookings from a CSV file', details: `First line: \`${HEADER.join()}\`. Rows with the same \`ref\` are one booking, so a booking can have several products, pickups and deliveries. Times are Saudi time, such as 2026-12-30 08:00. With \`check\` everything is tested and nothing is saved. All or nothing.`, returns: BookingImportResultDto, errors: ['validation', 'company_not_approved'] })
+  importCsv(@Me() me: Actor, @Body() b: BookingImportDto) { return this.importer.run(me, b.csv, b.check); }
+
+  @Get() @Allow(...SHIPPER, ...CARRIER, ...STAFF)
+  @Doc({ summary: 'My bookings', details: 'Shippers see their own, carriers the ones they accepted, staff all of them. Newest first.', returns: BookingPageDto })
+  async list(@Me() me: Actor, @Query() q: BookingListQuery) { return toPage(await this.bookings.list(me, q), q.limit, (b) => b.number, (b) => ({ ...view(me, b), stops: b.stops })); }
+
+  @Get('open') @Allow(...CARRIER)
+  @Doc({ summary: 'Bookings a carrier can accept now', returns: BookingPageDto, errors: ['company_not_approved'] })
+  async browse(@Me() me: Actor, @Query() q: BrowseQuery) { return toPage(await this.bookings.browse(me, q), q.limit, (b) => b.number, (b) => ({ ...view(me, b), stops: b.stops })); }
+
+  @Get(':id') @Allow(...SHIPPER, ...CARRIER, ...STAFF)
+  @Doc({ summary: 'One booking', returns: BookingDto, errors: ['not_found'] })
+  async get(@Me() me: Actor, @Param() { id }: IdParam) { return full(me, await this.bookings.get(me, id)); }
+
+  @Post(':id/accept') @Allow(...CARRIER)
+  @Doc({ summary: 'Accept a booking at the set price', details: 'Only the first carrier wins.', returns: BookingDto, errors: ['not_found', 'already_taken', 'booking_closed', 'company_not_approved'] })
+  async accept(@Me() me: Actor, @Param() { id }: IdParam) { return full(me, await this.bookings.accept(me, id)); }
+
+  @Put(':id/price') @Allow(...STAFF) @Needs('pricing')
+  @Doc({ summary: 'Set the price of a booking without a rate', details: 'Margin and VAT are added. The booking then opens to carriers.', returns: BookingDto, errors: ['validation', 'not_found', 'wrong_step'] })
+  async price(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: PriceDto) { return full(me, await this.bookings.setPrice(me, id, b.carrierHalalasPerVehicle)); }
+
+  @Post(':id/cancel') @Allow(...SHIPPER, ...STAFF) @Needs('bookings')
+  @Doc({ summary: 'Cancel a booking and its orders', details: 'Shippers can cancel until the first package is scanned, staff until the truck leaves.', returns: BookingDto, errors: ['not_found', 'wrong_step', 'scan_started'] })
+  async cancel(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: CancelDto) { return full(me, await this.bookings.cancel(me, id, b.reason)); }
+}
