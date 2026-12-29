@@ -1,17 +1,17 @@
 'use client';
 import type { Item } from '@/lib/api';
-import { groupOf, useApp, useListAddress, useMe, usePages, useWords } from '@/lib/app';
+import { can, groupOf, useApp, useListAddress, useMe, usePages, useWords } from '@/lib/app';
 import { bookingStates, common } from '@/lib/words';
 import { BookingTag, ButtonLink, Code, Empty, Page, Place, Search, Table, Tabs, Tag } from '@/ui';
 import { words } from './words';
 
 type Filter = 'all' | keyof (typeof bookingStates)['en'];
 export function Bookings() {
-  const { base, f } = useApp(), t = useWords(words), c = useWords(common), s = useWords(bookingStates), me = useMe().data, group = me && groupOf(me);
+  const { base, f } = useApp(), t = useWords(words), c = useWords(common), s = useWords(bookingStates), me = useMe().data, group = me && groupOf(me), books = group === 'shipper' || (!!me && can(me, 'bookings:write'));
   const filters: Filter[] = group === 'carrier' ? ['all', 'accepted', 'in_progress', 'completed', 'cancelled'] : ['all', 'needs_price', 'open', 'accepted', 'in_progress', 'completed', 'cancelled'];
   const at = useListAddress(), filter = filters.find((k) => k === at.filter) ?? 'all', list = usePages('/bookings', { status: filter === 'all' ? undefined : filter, search: at.search }, at.page, at.setPage);
   return (
-    <Page title={t('title')} actions={group === 'shipper' ? <><ButtonLink icon="upload" href={`${base}/bookings/import`}>{t('import')}</ButtonLink><ButtonLink look="main" icon="plus" href={`${base}/bookings/new`}>{t('new')}</ButtonLink></> : group === 'carrier' && <ButtonLink look="main" icon="search" href={`${base}/browse`}>{t('find_work')}</ButtonLink>}
+    <Page title={t('title')} actions={books ? <><ButtonLink icon="upload" href={`${base}/bookings/import`}>{t('import')}</ButtonLink><ButtonLink look="main" icon="plus" href={`${base}/bookings/new`}>{t('new')}</ButtonLink></> : group === 'carrier' && <ButtonLink look="main" icon="search" href={`${base}/browse`}>{t('find_work')}</ButtonLink>}
       tools={<><Search label={t('search')} value={at.q} onChange={at.setQ} className="w-full tab:w-80" /><Tabs label={t('filter')} value={filter} onChange={(k) => at.setFilter(k === 'all' ? '' : k)} options={filters.map((k) => [k, k === 'all' ? c('all') : s(k)] as const)} /></>}>
       <Table label={t('title')} list={list} rowKey={(b) => b.id} href={(b) => `${base}/bookings/${b.id}`}
         empty={at.search || filter !== 'all' ? t('empty_search') : group === 'shipper' ? <Empty icon="booking" title={t('empty_shipper')} action={<ButtonLink look="main" href={`${base}/bookings/new`}>{t('new')}</ButtonLink>} /> : group === 'carrier' ? <Empty icon="search" title={t('empty_carrier')} action={<ButtonLink look="main" href={`${base}/browse`}>{t('find_work')}</ButtonLink>} /> : t('empty_search')} columns={[

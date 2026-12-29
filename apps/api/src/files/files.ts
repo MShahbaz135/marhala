@@ -1,7 +1,7 @@
 import { ArgumentsHost, Catch, Controller, ExceptionFilter, Get, Injectable, Param, PayloadTooLargeException, Post, Res, StreamableFile, UploadedFile, UseFilters, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiProduces, ApiTags } from '@nestjs/swagger';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Response } from 'express';
 import { createZodDto } from 'nestjs-zod';
 import { randomUUID } from 'node:crypto';
@@ -9,7 +9,7 @@ import { createReadStream } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
-import { Actor, AllowPending, Me } from '../common/access';
+import { Actor, AllowPending, may, Me, type Permission } from '../common/access';
 import { Doc } from '../common/docs';
 import { IdParam, uuid } from '../common/dto';
 import { AppError, toErrorBody } from '../common/errors';
@@ -45,12 +45,14 @@ export class FilesService {
     return { id, mimeType: type.mime, sizeBytes: content.length };
   }
 
-  /** Allowed: the uploader, staff, the owner of a company, driver or vehicle document, and both companies of an order that the file proves. */
+  /** Allowed: the uploader, the owner of a company, driver or vehicle document, and both companies of an order that the file proves. Staff see the files of the parts they may read. */
   async open(actor: Actor, id: string) {
-    const allowed = actor.group === 'staff' ? undefined : sql`(${files.uploadedBy} = ${actor.id}
-      or exists (select 1 from company_documents d where d.file_id = ${files.id} and d.company_id = ${actor.companyId} and ${actor.group !== 'driver'})
-      or exists (select 1 from fleet_documents f where f.file_id = ${files.id} and f.company_id = ${actor.companyId} and ${actor.group !== 'driver'})
-      or exists (select 1 from orders o where (o.shipper_id = ${actor.companyId} or o.carrier_id = ${actor.companyId}) and ${actor.group !== 'driver'}
+    const staff = actor.group === 'staff', none = sql`false`;
+    const mine = (column: SQL, part: Permission) => staff ? (may(actor, part) ? sql`true` : none) : actor.group === 'driver' ? none : sql`${column} = ${actor.companyId}`;
+    const allowed = sql`(${files.uploadedBy} = ${actor.id}
+      or exists (select 1 from company_documents d where d.file_id = ${files.id} and ${mine(sql`d.company_id`, 'companies:read')})
+      or exists (select 1 from fleet_documents f where f.file_id = ${files.id} and ${mine(sql`f.company_id`, 'fleet:read')})
+      or exists (select 1 from orders o where (${mine(sql`o.shipper_id`, 'orders:read')} or ${mine(sql`o.carrier_id`, 'orders:read')})
         and (exists (select 1 from proofs p where p.order_id = o.id and p.file_id = ${files.id}) or exists (select 1 from package_scans s where s.order_id = o.id and s.photo_id = ${files.id})
           or exists (select 1 from stop_attempts a where a.order_id = o.id and a.photo_id = ${files.id}))))`;
     const [file] = await this.db.q.select().from(files).where(and(eq(files.id, id), allowed));

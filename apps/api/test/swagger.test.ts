@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { RequestMethod } from '@nestjs/common';
 import { DiscoveryModule, DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../src/app.module';
 import { buildOpenApi } from '../src/bootstrap';
-import { Access, ACCESS } from '../src/common/access';
+import { Access, ACCESS, BEHALF, type Behalf } from '../src/common/access';
 import { startApp, World } from './helpers';
 
 let w: World;
@@ -13,7 +14,9 @@ afterAll(() => w.stop());
 
 /** Everything that works without a login. Adding a route here is a decision, not an accident. */
 const PUBLIC = ['GET /v1/cities', 'GET /v1/dev/messages', 'GET /v1/health', 'POST /v1/auth/forgot-password', 'POST /v1/auth/login', 'POST /v1/auth/refresh', 'POST /v1/auth/reset-password', 'POST /v1/auth/sign-up', 'POST /v1/auth/verify-code'];
-type Operation = { summary?: string; operationId: string; tags?: string[]; security?: object[]; responses: Record<string, { content?: Record<string, { schema: object }> }>; requestBody?: { content: Record<string, { schema: object }> }; parameters?: { name: string }[]; 'x-roles'?: string[] };
+/** Every staff person may use these: their own account, and lists of names that carry no secrets. */
+const NO_PERMISSION = ['GET /v1/auth/me', 'GET /v1/carriers', 'GET /v1/company-choices', 'GET /v1/exception-reasons', 'GET /v1/files/{id}', 'GET /v1/notifications', 'GET /v1/notifications/count', 'GET /v1/support', 'PATCH /v1/profile', 'POST /v1/auth/logout', 'POST /v1/files', 'POST /v1/notifications/read', 'POST /v1/profile/password'];
+type Operation = { summary?: string; operationId: string; tags?: string[]; security?: object[]; responses: Record<string, { content?: Record<string, { schema: object }> }>; requestBody?: { content: Record<string, { schema: object }> }; parameters?: { name: string }[]; 'x-roles'?: string[]; 'x-permission'?: string[] };
 
 async function routes() {
   const module = await Test.createTestingModule({ imports: [AppModule, DiscoveryModule] }).compile();
@@ -21,11 +24,11 @@ async function routes() {
   app.setGlobalPrefix('v1');
   await app.init();
   const doc = buildOpenApi(app);
-  const access: { name: string; access?: Access }[] = [];
+  const access: { name: string; access?: Access; behalf?: Behalf; get: boolean }[] = [];
   const scanner = new MetadataScanner(), reflector = app.get(Reflector);
   for (const c of app.get(DiscoveryService).getControllers()) {
     const proto = Object.getPrototypeOf(c.instance);
-    for (const name of scanner.getAllMethodNames(proto)) if (Reflect.hasMetadata('path', proto[name])) access.push({ name: `${c.name}.${name}`, access: reflector.get(ACCESS, proto[name]) });
+    for (const name of scanner.getAllMethodNames(proto)) if (Reflect.hasMetadata('path', proto[name])) access.push({ name: `${c.name}.${name}`, access: reflector.get(ACCESS, proto[name]), behalf: reflector.get(BEHALF, proto[name]), get: Reflect.getMetadata('method', proto[name]) === RequestMethod.GET });
   }
   await app.close();
   const list = Object.entries(doc.paths).flatMap(([path, item]) => Object.entries(item as Record<string, Operation>).map(([method, op]) => ({ key: `${method.toUpperCase()} ${path}`, op })));
@@ -38,6 +41,19 @@ describe('every route', () => {
     expect(access.filter((r) => !r.access).map((r) => r.name)).toEqual([]);
     expect(list.filter((r) => !r.op.security).map((r) => r.key).sort()).toEqual(PUBLIC);
     expect(list.length).toBe(access.length); // nothing is hidden from Swagger
+  });
+  it('needs a permission from a staff agent, except the reviewed ones', async () => {
+    const { list } = await routes();
+    expect(list.filter((r) => r.op['x-roles']?.includes('staff_agent') && !r.op['x-permission']?.length).map((r) => r.key).sort()).toEqual(NO_PERMISSION);
+  });
+  it('lets the staff admin do everything that a shipper or carrier can do', async () => {
+    const { list } = await routes();
+    expect(list.filter((r) => r.op['x-roles'] && !r.op['x-roles'].includes('staff_admin') && !r.op['x-roles'].every((x) => x === 'driver')).map((r) => r.key)).toEqual([]);
+  });
+  it('logs every change that staff make for a company', async () => {
+    const { access } = await routes();
+    expect(access.filter((r) => r.behalf && !r.get && !r.behalf.log).map((r) => r.name)).toEqual([]);
+    expect(access.filter((r) => r.behalf).length).toBeGreaterThan(30);
   });
   it('gives every type its own name, because Swagger mixes up two types with the same name', () => {
     const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')), names = files.flatMap((f) => [...readFileSync(`src/${f}`, 'utf8').matchAll(/class (\w+(?:Dto|Query)) /g)].map((m) => m[1]!));

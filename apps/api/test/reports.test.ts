@@ -60,7 +60,7 @@ describe('reports', () => {
 
   it('needs the reports permission for staff', async () => {
     const agent = await w.staff('staff_agent');
-    await w.db.q.update(t.users).set({ permissions: ['bookings'] }).where(eq(t.users.id, agent.user.id));
+    await w.db.q.update(t.users).set({ permissions: ['dashboard:read'] }).where(eq(t.users.id, agent.user.id));
     for (const path of ['/reports/orders', '/reports/orders.csv', '/reports/summary']) await agent.api('get', path, undefined, 403);
     await agent.api('get', '/dashboard');
   });

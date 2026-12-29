@@ -36,7 +36,7 @@ export const users = pgTable('users', {
   companyId: uuid('company_id').references(() => companies.id),
   locale: text('locale').notNull().default('en'),
   blockedByStaff: boolean('blocked_by_staff').notNull().default(false), // the company cannot undo this
-  permissions: text('permissions').array(), // staff agents only: what they may change. Admins may do everything.
+  permissions: text('permissions').array(), // staff agents only, such as `bookings:write`: see MODULES in common/access.ts. Admins may do everything.
   isActive: boolean('is_active').notNull().default(true),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('users_email_key').on(sql`lower(${t.email})`), uniqueIndex('users_phone_key').on(t.phone), index('users_company_idx').on(t.companyId)]);

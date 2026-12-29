@@ -74,7 +74,7 @@ describe('change, approve and reject', () => {
     await shipper.api('patch', path, { taxNumber: '1' }, 400);
     await shipper.api('patch', path, { cityId: 999 }, 404);
     await other.api('patch', path, { nameEn: 'Taken over' }, 404);
-    await staff.api('patch', path, { nameEn: 'By staff' }, 403);
+    expect((await staff.api('patch', path, { nameEn: 'By staff' })).body.nameEn).toBe('By staff');
     await w.guest('patch', path, { nameEn: 'By nobody' }, 401);
   });
 
@@ -134,7 +134,8 @@ describe('documents', () => {
     await c.api('post', path, { kind: 'other', fileId, expiresOn: 'soon' }, 400);
     await c.api('post', path, { kind: 'other', fileId: await w.upload(carrier.token) }, 404);
     await other.api('post', path, { kind: 'other', fileId }, 404);
-    await staff.api('post', path, { kind: 'other', fileId }, 403);
+    await staff.api('post', path, { kind: 'other', fileId }, 404); // not their own file
+    await staff.api('post', path, { kind: 'other', fileId: await w.upload(staff.token) }, 201);
     await w.guest('post', path, { kind: 'other', fileId }, 401);
   });
 });
@@ -157,7 +158,7 @@ describe('members', () => {
     await shipper.api('post', path, member(4, { role: 'driver' }), 400);
     await other.api('get', path, undefined, 404);
     await other.api('post', path, member(5), 404);
-    await staff.api('get', path, undefined, 403);
+    await staff.api('get', path);
     await w.guest('get', path, undefined, 401);
     const plain = await w.signIn({ phone: a.phone });
     await plain.api('get', path, undefined, 403);
@@ -197,7 +198,7 @@ describe('carriers', () => {
     const waiting = await w.company('carrier', 'pending');
     for (const id of [waiting.company.id, other.company.id, randomUUID()]) await shipper.api('put', `/approved-carriers/${id}`, undefined, 404);
     await carrier.api('put', path, undefined, 403);
-    await staff.api('get', '/approved-carriers', undefined, 403);
+    await staff.api('get', '/approved-carriers', undefined, 400); // staff must say for which shipper
     await w.guest('delete', path, undefined, 401);
   });
 

@@ -2,7 +2,7 @@ import { Body, Controller, Get, Post, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { Actor, Allow, Me, SHIPPER, STAFF, Needs } from '../common/access';
+import { Actor, Allow, Me, Needs, SHIPPER, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
 import { halalas, time } from '../common/dto';
 import { PricingService } from './pricing.service';
@@ -26,7 +26,7 @@ class PriceSettingsDto extends createZodDto(z.object({ marginBps: bps, vatBps: b
 export class PricingController {
   constructor(private pricing: PricingService) {}
 
-  @Post('quotes') @Allow(...SHIPPER, ...STAFF)
+  @Post('quotes') @Allow(...SHIPPER, ...STAFF) @Needs('bookings:write', 'pricing:read')
   @Doc({ summary: 'Price a route before booking', details: 'Saves nothing. The platform margin is included in the freight price and never shown separately.', returns: QuoteResultDto, errors: ['validation', 'company_not_approved'] })
   async quote(@Body() b: QuoteDto) {
     const p = await this.pricing.quote(b.stops, b.vehicleCount);
@@ -34,19 +34,19 @@ export class PricingController {
       : { available: false, freightHalalas: null, vatHalalas: null, totalHalalas: null };
   }
 
-  @Get('delivery-rates') @Allow(...STAFF)
+  @Get('delivery-rates') @Allow(...STAFF) @Needs('pricing:read')
   @Doc({ summary: 'Current rate of every city pair', returns: RatesDto })
   async rates() { return { items: await this.pricing.listRates() }; }
 
-  @Put('delivery-rates') @Allow(...STAFF) @Needs('pricing')
+  @Put('delivery-rates') @Allow(...STAFF) @Needs('pricing:write')
   @Doc({ summary: 'Set the rate of one city pair', details: 'Adds a new row and keeps the old one as history. Open bookings keep their price.', returns: RateRowDto, errors: ['validation', 'not_found'] })
   saveRate(@Me() me: Actor, @Body() b: RateDto) { return this.pricing.saveRate(me.id, b); }
 
-  @Get('price-settings') @Allow(...STAFF)
+  @Get('price-settings') @Allow(...STAFF) @Needs('pricing:read')
   @Doc({ summary: 'Platform margin and VAT', returns: PriceSettingsDto })
   async settings() { const { marginBps, vatBps, extraStopHalalas } = await this.pricing.settings(); return { marginBps, vatBps, extraStopHalalas }; }
 
-  @Put('price-settings') @Allow(...STAFF) @Needs('pricing')
+  @Put('price-settings') @Allow(...STAFF) @Needs('pricing:write')
   @Doc({ summary: 'Change margin, VAT or the pay for extra stops', details: 'Used for new bookings only.', returns: PriceSettingsDto, errors: ['validation'] })
   async saveSettings(@Me() me: Actor, @Body() b: PriceSettingsDto) { await this.pricing.saveSettings(me.id, b); return this.settings(); }
 }

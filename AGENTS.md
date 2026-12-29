@@ -18,7 +18,8 @@ This is a new freight platform. The working name is Marhala, but the code name i
 - Somebody else's record answers 404 `not_found`, never 403, so its existence is not revealed.
 - Errors use `AppError` with a code from `src/common/errors.ts`, with text in English and Arabic.
 - One service owns its tables. Several writes that belong together go in one `db.tx(...)`.
-- Changes by staff are written with `logActivity`, and the route has `@Needs('<permission>')`.
+- Changes by staff are written with `logActivity`, and the route has `@Needs('<module>:<read|write|delete>')`. The modules are in `src/common/access.ts`.
+- A staff admin may do everything. So a route of a shipper or carrier is also open for staff, with `@OnBehalf('shipper' | 'carrier', { log })`: staff add `?companyId=`, and the service works for that company. A test fails when a route is forgotten.
 - People are told with `notify` (the bell). SMS, email and push go through `Messenger`, which only saves them: nothing is really sent.
 - `src/bookings` is the example to copy: service, controller, DTOs made from Zod.
 

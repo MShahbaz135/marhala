@@ -40,16 +40,16 @@ class SummaryDto extends createZodDto(z.object({
 export class ReportsController {
   constructor(private reports: ReportsService) {}
 
-  @Get('orders') @Allow(...STAFF, ...SHIPPER, ...CARRIER) @Needs('reports')
+  @Get('orders') @Allow(...STAFF, ...SHIPPER, ...CARRIER) @Needs('reports:read')
   @Doc({ summary: 'Orders of a period', details: 'By the day the order was made. Newest first, at most 366 days.', returns: ReportPageDto, errors: ['validation', 'forbidden', 'company_not_approved'] })
   async orders(@Me() me: Actor, @Query() q: OrdersQuery) { return toPage(await this.reports.orders(me, q), q.limit, (r) => r.number, (r) => this.reports.row(me, r)); }
 
-  @Get('orders.csv') @Allow(...STAFF, ...SHIPPER, ...CARRIER) @Needs('reports')
+  @Get('orders.csv') @Allow(...STAFF, ...SHIPPER, ...CARRIER) @Needs('reports:read')
   @ApiProduces('text/csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="orders.csv"')
   @Doc({ summary: 'The same as a spreadsheet file', returns: String, errors: ['validation', 'forbidden', 'company_not_approved'] })
   async csv(@Me() me: Actor, @Query() q: CsvQuery) { return this.reports.csv(me, await this.reports.all(me, q)); }
 
-  @Get('summary') @Allow(...STAFF, ...SHIPPER, ...CARRIER) @Needs('reports')
+  @Get('summary') @Allow(...STAFF, ...SHIPPER, ...CARRIER) @Needs('reports:read')
   @Doc({ summary: 'Totals of a period', returns: SummaryDto, errors: ['validation', 'forbidden', 'company_not_approved'] })
   summary(@Me() me: Actor, @Query() q: SummaryQuery) { return this.reports.summary(me, q); }
 }

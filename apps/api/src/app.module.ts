@@ -1,12 +1,12 @@
 import { Controller, Get, Module } from '@nestjs/common';
-import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { InputPipe } from './common/input';
 import { z } from 'zod';
 import { AdminController, DevController } from './admin/admin.controller';
 import { AuthModule } from './auth/auth.module';
-import { AccessGuard } from './auth/guard';
+import { AccessGuard, BehalfLog } from './auth/guard';
 import { BookingsController } from './bookings/bookings.controller';
 import { BookingsService } from './bookings/bookings.service';
 import { BookingImport } from './bookings/import';
@@ -62,7 +62,7 @@ export class HealthController {
   controllers: [HealthController, PricingController, BookingsController, OrdersController, DriverController, TrackingController, DocumentsController, FilesController, AdminController, CompaniesController, FleetController, PlacesController, ProductsController, CarrierGroupsController, CategoriesController, FleetDocumentsController, NotificationsController, SettingsController, StaffController, ProfileController, DashboardController, GraphsController, ReportsController, ...(config.APP_ENV === 'production' ? [] : [DevController])],
   providers: [
     PricingService, BookingsService, BookingImport, OrdersService, DocumentsService, FilesService, TrackingService, LiveGateway, CompaniesService, FleetService, PlacesService, ProductsService, CarrierGroupsService, CategoriesService, FleetDocumentsService, StaffService, ProfileService, DashboardService, GraphsService, ReportsService,
-    { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_PIPE, useClass: InputPipe }, { provide: APP_FILTER, useClass: ErrorFilter },
+    { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_INTERCEPTOR, useClass: BehalfLog }, { provide: APP_PIPE, useClass: InputPipe }, { provide: APP_FILTER, useClass: ErrorFilter },
   ],
 })
 export class AppModule {}

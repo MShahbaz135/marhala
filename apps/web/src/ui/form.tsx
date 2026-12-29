@@ -74,10 +74,15 @@ export function SelectField({ label, name, hint, optional, hideLabel, className,
       <Icon name="down" size={16} className="pointer-events-none absolute inset-y-0 end-4 my-auto text-ink-soft" />
     </span>)}</Field>;
 }
+const TICK = 'peer absolute inset-0 appearance-none rounded-small border-2 border-line-strong bg-sheet checked:border-accent checked:bg-accent';
+/** A tick without a visible text, for a table where the row and the column already say it. `label` is for screen readers. */
+export function Tick({ label, ...rest }: { label: string } & Omit<ComponentProps<'input'>, 'type'>) {
+  return <label className="grid size-11 cursor-pointer place-items-center has-disabled:cursor-not-allowed has-disabled:opacity-50"><span className="relative grid size-5.5 place-items-center"><input type="checkbox" aria-label={label} {...rest} className={TICK} /><Icon name="check" size={16} className="pointer-events-none relative text-on-accent opacity-0 peer-checked:opacity-100" /></span></label>;
+}
 export function Check({ label, hint, className = '', ...rest }: { label: ReactNode; hint?: ReactNode } & Omit<ComponentProps<'input'>, 'type'>) {
   return (
     <label className={`flex min-h-11 cursor-pointer items-start gap-3 py-2.5 has-disabled:cursor-not-allowed has-disabled:opacity-50 ${className}`}>
-      <span className="relative mt-px grid size-5.5 shrink-0 place-items-center"><input type="checkbox" {...rest} className="peer absolute inset-0 appearance-none rounded-small border-2 border-line-strong bg-sheet checked:border-accent checked:bg-accent" /><Icon name="check" size={16} className="pointer-events-none relative text-on-accent opacity-0 peer-checked:opacity-100" /></span>
+      <span className="relative mt-px grid size-5.5 shrink-0 place-items-center"><input type="checkbox" {...rest} className={TICK} /><Icon name="check" size={16} className="pointer-events-none relative text-on-accent opacity-0 peer-checked:opacity-100" /></span>
       <span className="grid"><span>{label}</span>{hint && <span className="text-small text-ink-faint">{hint}</span>}</span>
     </label>);
 }

@@ -16,7 +16,7 @@ export function SettingsPage() {
   const t = useWords(words), settings = useGet('/settings'), me = useMe().data;
   return (
     <Page title={t('title')} narrow>
-      <Loaded of={settings}>{(x) => <SettingsForm settings={x} may={!!me && can(me, 'settings')} />}</Loaded>
+      <Loaded of={settings}>{(x) => <SettingsForm settings={x} may={!!me && can(me, 'settings:write')} />}</Loaded>
     </Page>);
 }
 

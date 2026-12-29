@@ -4,7 +4,7 @@ import { sql, SQL } from 'drizzle-orm';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { canAccept, canSee } from '../bookings/visibility';
-import { Actor, Allow, CARRIER, Me, SHIPPER, STAFF } from '../common/access';
+import { Actor, Allow, CARRIER, Me, Needs, SHIPPER, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
 import { time, uuid } from '../common/dto';
 import { bookingNo, todayInRiyadh } from '../common/numbers';
@@ -177,7 +177,7 @@ class GraphsDto extends createZodDto(z.object({
 export class GraphsController {
   constructor(private graphs: GraphsService) {}
 
-  @Get() @Allow(...STAFF, ...SHIPPER, ...CARRIER)
+  @Get() @Allow(...STAFF, ...SHIPPER, ...CARRIER) @Needs('dashboard:read')
   @Doc({ summary: 'The graphs of the first screen', details: 'Numbers of your own company. Staff see the whole platform.', returns: GraphsDto, errors: ['validation', 'company_not_approved'] })
   read(@Me() me: Actor, @Query() q: GraphsQuery) { return this.graphs.read(me, q.period); }
 }

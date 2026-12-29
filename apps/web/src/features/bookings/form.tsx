@@ -6,6 +6,7 @@ import { refresh, useAction, useApp, useCalm, useGet, useName, useWords } from '
 import { fromLocalInput, toLocalInput } from '@/lib/i18n';
 import { common, vehicleTypes } from '@/lib/words';
 import { AreaField, Button, Check, Choice, Code, Combo, Facts, Form, Icon, IconButton, Loaded, Money, Page, SelectField, Sheet, Split, Switch, TextField, TextLink, toast } from '@/ui';
+import { ForCompany, useWork, useWorkLink, WorkingFor } from '@/ui-parts/for-company';
 import { words } from './words';
 
 type Kind = 'pickup' | 'delivery';
@@ -20,7 +21,8 @@ function start(): Draft {
   return { stops: [stop('pickup'), stop('delivery')], lines: [], vehicleType: '', count: '1', weight: '', goods: '', notes: '', urgent: false, pickupAt: toLocalInput(morning), closesAt: toLocalInput(new Date(+morning - 14 * 3_600_000)), deliverBy: '', visibility: 'all', groupIds: [], carrierIds: [], same: true };
 }
 
-export function BookingForm() {
+export function BookingForm() { const { base } = useApp(), t = useWords(words); return <ForCompany kind="shipper" title={t('new')} back={`${base}/bookings`} needs={['bookings:write']}><NewBooking /></ForCompany>; }
+function NewBooking() {
   const copy = useSearchParams().get('copy'), { base } = useApp(), t = useWords(words), old = useGet(copy ? '/bookings/{id}' : null, { id: copy });
   if (copy && !old.data) return <Page title={t('new')} back={`${base}/bookings`}><Loaded of={old}>{() => null}</Loaded></Page>;
   return <Editor from={old.data} />;
@@ -33,7 +35,7 @@ function copyOf(b: Answer<'/bookings/{id}'>, name: (x: { nameEn: string; nameAr:
 }
 
 function Editor({ from }: { from?: Answer<'/bookings/{id}'> }) {
-  const { base, f } = useApp(), t = useWords(words), c = useWords(common), vt = useWords(vehicleTypes), name = useName(), router = useRouter();
+  const { base, f } = useApp(), work = useWork(), link = useWorkLink(), t = useWords(words), c = useWords(common), vt = useWords(vehicleTypes), name = useName(), router = useRouter();
   const [d, set] = useState<Draft>(() => from ? copyOf(from, name) : start()), put = (p: Partial<Draft>) => set((o) => ({ ...o, ...p }));
   const stops = d.stops, pickups = stops.filter((s) => s.kind === 'pickup'), deliveries = stops.filter((s) => s.kind === 'delivery'), wanted = Number(d.count), countOk = Number.isInteger(wanted) && wanted >= 1 && wanted <= 50, count = countOk ? wanted : 1;
   const setStop = (k: string, p: Partial<Stop>) => put({ stops: stops.map((s) => s.key === k ? { ...s, ...p } : s) });
@@ -57,12 +59,13 @@ function Editor({ from }: { from?: Answer<'/bookings/{id}'> }) {
       pickupAt: d.pickupAt ? fromLocalInput(d.pickupAt) : '', closesAt: d.closesAt ? fromLocalInput(d.closesAt) : '', ...(d.deliverBy && { deliverBy: fromLocalInput(d.deliverBy) }), visibility: d.visibility, groupIds: d.groupIds, carrierIds: d.carrierIds,
       items: (cars ?? [0]).flatMap((v) => lines.map((l) => ({ vehicleNo: v || l.vehicleNo, productId: l.product!.id, quantity: Number(l.quantity), pickup: seqOf(l, 'pickup'), delivery: seqOf(l, 'delivery') }))),
     };
-    const b = await api.post('/bookings', body);
+    const b = await api.post('/bookings', body, work);
     await refresh('/bookings', '/dashboard', '/orders'); toast(t(b.status === 'open' ? 'booked' : 'booked_wait', { n: b.number })); router.push(`${base}/bookings/${b.id}`);
   });
   const types = Object.keys(vehicleTypes.en).map((k) => [k, vt(k as 'box')] as const);
   return (
     <Page title={t('new')} back={`${base}/bookings`}>
+      <WorkingFor kind="shipper" />
       <Form error={save.error} onSubmit={() => { void save.go(); }} className="grid gap-5">
         <Split side={<div className="grid gap-5 desk:sticky desk:top-5">
           <Sheet title={t('price_title')}>
@@ -79,7 +82,7 @@ function Editor({ from }: { from?: Answer<'/bookings/{id}'> }) {
                 <span aria-hidden className={`relative mt-7 grid size-8 place-items-center self-start border-2 text-tiny font-semibold ${s.kind === 'pickup' ? 'rounded-small' : 'rounded-pill'} ${s.place ? 'border-ink bg-ink text-on-ink' : 'border-line-strong bg-sheet'}`}>{n + 1}</span>
                 <div className="grid gap-3 tab:grid-cols-2">
                   <div className="flex items-end gap-1 tab:col-span-2">
-                    <Combo className="flex-1" path="/locations" label={c(s.kind)} name={`stops.${n}.locationId`} value={s.place} text={(l) => l.name} detail={(l) => l.address} onChange={(l) => setStop(s.key, { place: l && { id: l.id, text: l.name, cityId: l.cityId, contact: l.contactName } })} foot={<TextLink href={`${base}/places`} target="_blank">{t('add_place')}</TextLink>} />
+                    <Combo className="flex-1" path="/locations" params={work} label={c(s.kind)} name={`stops.${n}.locationId`} value={s.place} text={(l) => l.name} detail={(l) => l.address} onChange={(l) => setStop(s.key, { place: l && { id: l.id, text: l.name, cityId: l.cityId, contact: l.contactName } })} foot={<TextLink href={link('places')} target="_blank">{t('add_place')}</TextLink>} />
                     <span className="flex max-tab:hidden">{stops.length > 2 && <><IconButton look="plain" icon="up" label={t('up')} disabled={!n || !canSwap(stops, n - 1)} onClick={() => move(n, -1)} /><IconButton look="plain" icon="down" label={t('down')} disabled={n === stops.length - 1 || !canSwap(stops, n)} onClick={() => move(n, 1)} /></>}</span>
                     {(s.kind === 'pickup' ? pickups : deliveries).length > 1 && <IconButton look="plain" icon="trash" label={t('remove_stop', { n: n + 1 })} onClick={() => put({ stops: stops.filter((x) => x !== s) })} />}
                   </div>
@@ -98,7 +101,7 @@ function Editor({ from }: { from?: Answer<'/bookings/{id}'> }) {
             {count > 1 && !!d.lines.length && <Switch label={t('each_vehicle')} checked={d.same} onChange={(same) => put({ same })} />}
             {d.lines.map((l, n) => (
               <div key={l.key} className="grid items-end gap-3 border-t border-line pt-4 tab:grid-cols-[minmax(0,1fr)_6rem_auto]">
-                <Combo path="/products" label={t('product')} name={`items.${n}.productId`} value={l.product} text={(p: Item<'/products'>) => name(p)} detail={(p) => <Code>{p.sku}</Code>} onChange={(p) => setLine(l.key, { product: p && { id: p.id, text: name(p) } })} foot={<TextLink href={`${base}/products`} target="_blank">{t('add_new_product')}</TextLink>} />
+                <Combo path="/products" params={work} label={t('product')} name={`items.${n}.productId`} value={l.product} text={(p: Item<'/products'>) => name(p)} detail={(p) => <Code>{p.sku}</Code>} onChange={(p) => setLine(l.key, { product: p && { id: p.id, text: name(p) } })} foot={<TextLink href={link('products')} target="_blank">{t('add_new_product')}</TextLink>} />
                 <TextField label={t('quantity')} name={`items.${n}.quantity`} ltr type="number" min={1} max={500} value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.target.value })} />
                 <IconButton look="plain" icon="trash" label={t('remove_line')} onClick={() => put({ lines: d.lines.filter((x) => x !== l) })} />
                 {(pickups.length > 1 || deliveries.length > 1 || (count > 1 && !d.same)) && <div className="grid gap-3 tab:col-span-3 tab:grid-cols-3">
@@ -126,7 +129,7 @@ function Editor({ from }: { from?: Answer<'/bookings/{id}'> }) {
 /** The first stop stays a pickup and the last one a delivery. */
 function canSwap(stops: Stop[], n: number) { const next = [...stops]; [next[n], next[n + 1]] = [next[n + 1]!, next[n]!]; return next[0]!.kind === 'pickup' && next.at(-1)!.kind === 'delivery'; }
 function Members({ path, chosen, onChange, empty }: { path: 'groups' | 'carriers'; chosen: string[]; onChange: (ids: string[]) => void; empty: ReactNode }) {
-  const name = useName(), groups = useGet(path === 'groups' ? '/carrier-groups' : null).data?.items, mine = useGet(path === 'carriers' ? '/approved-carriers' : null).data?.items;
+  const work = useWork(), name = useName(), groups = useGet(path === 'groups' ? '/carrier-groups' : null, work).data?.items, mine = useGet(path === 'carriers' ? '/approved-carriers' : null, work).data?.items;
   const list = useMemo(() => groups?.map((g) => ({ id: g.id, text: g.name })) ?? mine?.map((x) => ({ id: x.id, text: name(x) })), [groups, mine, name]);
   if (list && !list.length) return <p className="flex gap-2 text-ink-soft"><Icon name="info" />{empty}</p>;
   return <div className="grid tab:grid-cols-2">{list?.map((x) => <Check key={x.id} label={x.text} checked={chosen.includes(x.id)} onChange={(e) => onChange(e.target.checked ? [...chosen, x.id] : chosen.filter((y) => y !== x.id))} />)}</div>;

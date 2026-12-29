@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { Actor, Allow, Me, SHIPPER } from '../common/access';
+import { Actor, Allow, Me, Needs, OnBehalf, SHIPPER, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
 import { IdParam, name, OkDto, uuid } from '../common/dto';
 import { AppError } from '../common/errors';
@@ -75,19 +75,19 @@ class GroupEditDto extends createZodDto(z.object({ name, carrierIds: carrierIds.
 export class CarrierGroupsController {
   constructor(private groups: CarrierGroupsService) {}
 
-  @Get() @Allow(...SHIPPER)
+  @Get() @Allow(...SHIPPER, ...STAFF) @Needs('companies:read', 'bookings:write') @OnBehalf('shipper')
   @Doc({ summary: 'My carrier groups', returns: GroupListDto, errors: ['company_not_approved'] })
   async list(@Me() me: Actor) { return { items: await this.groups.list(me.companyId!) }; }
 
-  @Post() @Allow(...SHIPPER)
+  @Post() @Allow(...SHIPPER, ...STAFF) @Needs('companies:write') @OnBehalf('shipper', { log: ['carriers_changed', 'company'] })
   @Doc({ summary: 'Add a carrier group', returns: GroupDto, status: 201, errors: ['validation', 'not_found', 'already_exists', 'company_not_approved'] })
   create(@Me() me: Actor, @Body() b: NewGroupDto) { return this.groups.create(me.companyId!, b); }
 
-  @Patch(':id') @Allow(...SHIPPER)
+  @Patch(':id') @Allow(...SHIPPER, ...STAFF) @Needs('companies:write') @OnBehalf('shipper', { log: ['carriers_changed', 'company'] })
   @Doc({ summary: 'Rename a carrier group or set its carriers', returns: GroupDto, errors: ['validation', 'not_found', 'already_exists', 'company_not_approved'] })
   update(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: GroupEditDto) { return this.groups.update(me.companyId!, id, b); }
 
-  @Delete(':id') @Allow(...SHIPPER)
+  @Delete(':id') @Allow(...SHIPPER, ...STAFF) @Needs('companies:delete') @OnBehalf('shipper', { log: ['carriers_changed', 'company'] })
   @Doc({ summary: 'Delete a carrier group', returns: OkDto, errors: ['not_found', 'in_use', 'company_not_approved'] })
   async remove(@Me() me: Actor, @Param() { id }: IdParam) { await this.groups.remove(me.companyId!, id); return { ok: true }; }
 }

@@ -88,7 +88,16 @@ export type Group = 'staff' | 'shipper' | 'carrier' | 'driver';
 export const useMe = () => useGet('/auth/me', undefined, { revalidateOnFocus: false });
 export const groupOf = (me: Me): Group => me.role === 'driver' ? 'driver' : me.role.split('_')[0] as Group;
 export const isAdmin = (me: Me) => me.role.endsWith('_admin');
-export const can = (me: Me, permission: Me['permissions'][number]) => me.permissions.includes(permission);
+export type Right = Me['permissions'][number];
+/** Something that only our own team does. */
+export const can = (me: Me, ...anyOf: Right[]) => anyOf.some((p) => me.permissions.includes(p));
+/** Something that customers do too. They have their own rules, so only staff need one of these rights. */
+export const may = (me: Me, ...anyOf: Right[]) => groupOf(me) !== 'staff' || can(me, ...anyOf);
+/** Add, change and take away in one part of the platform. */
+export function useRights(module: 'fleet' | 'places' | 'products' | 'companies' | 'users') {
+  const me = useMe().data;
+  return { write: !!me && may(me, `${module}:write`), remove: !!me && may(me, `${module}:delete`) };
+}
 
 /** The time now, once a second (or slower), for "12 min ago". */
 export function useNow(every = 1000) {

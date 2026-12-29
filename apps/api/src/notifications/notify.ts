@@ -1,4 +1,5 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
+import type { Permission } from '../common/access';
 import type { Database, Tx } from '../db';
 import { notifications, users } from '../db/schema';
 
@@ -10,14 +11,14 @@ export const NOTIFICATIONS = [
   'document_expiring',
 ] as const;
 export type NotificationType = (typeof NOTIFICATIONS)[number];
-type Who = { companyId: string } | { userId: string } | { staff: true };
+type Who = { companyId: string } | { userId: string } | { staff: Permission };
 type What = { type: NotificationType; entity?: 'booking' | 'order' | 'company' | 'driver' | 'vehicle'; entityId?: string; data?: Record<string, unknown> };
 
-/** Drivers do not get their company's messages, only the ones sent to them by `userId`. */
+/** `staff` tells everyone in our team who may do what the message asks for. Drivers do not get their company's messages, only the ones sent to them by `userId`. */
 export async function notify(db: Database | Tx, who: Who, what: What) {
   const where = 'userId' in who ? eq(users.id, who.userId)
     : 'companyId' in who ? and(eq(users.companyId, who.companyId), sql`${users.role} <> 'driver'`)
-    : inArray(users.role, ['staff_admin', 'staff_agent']);
+    : or(eq(users.role, 'staff_admin'), and(eq(users.role, 'staff_agent'), sql`${who.staff} = any(${users.permissions})`));
   const people = await db.select({ id: users.id }).from(users).where(and(where, eq(users.isActive, true)));
   if (people.length) await db.insert(notifications).values(people.map((p) => ({ userId: p.id, type: what.type, entity: what.entity, entityId: what.entityId, data: what.data ?? {} })));
 }

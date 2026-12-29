@@ -4,7 +4,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { priceView, showPrice } from '../bookings/bookings.controller';
-import { Actor, Allow, CARRIER, Me, SHIPPER, STAFF } from '../common/access';
+import { Actor, Allow, CARRIER, Me, Needs, SHIPPER, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
 import { IdParam, pageOf, pageQuery, time, toPage, uuid } from '../common/dto';
 import { AppError } from '../common/errors';
@@ -65,25 +65,25 @@ const pdf = (content: Buffer, name: string) => new StreamableFile(content, { typ
 export class DocumentsController {
   constructor(private documents: DocumentsService) {}
 
-  @Get('orders/:id/labels.pdf') @Allow(...SHIPPER, ...STAFF) @ApiProduces('application/pdf')
+  @Get('orders/:id/labels.pdf') @Allow(...SHIPPER, ...STAFF) @Needs('orders:read') @ApiProduces('application/pdf')
   @Doc({ summary: 'Shipping labels', details: 'One 100 × 150 mm label with a Code 128 barcode for each package, in English and Arabic.', returns: String, errors: ['not_found'] })
   async labels(@Me() me: Actor, @Param() { id }: IdParam) { return pdf(await this.documents.labels(me, id), 'labels'); }
 
-  @Get('orders/:id/transport.pdf') @Allow(...SHIPPER, ...CARRIER, ...STAFF, 'driver') @ApiProduces('application/pdf')
+  @Get('orders/:id/transport.pdf') @Allow(...SHIPPER, ...CARRIER, ...STAFF, 'driver') @Needs('orders:read') @ApiProduces('application/pdf')
   @Doc({ summary: 'Transport document', details: 'The paper that travels with the truck.', returns: String, errors: ['not_found'] })
   async transport(@Me() me: Actor, @Param() { id }: IdParam) { return pdf(await this.documents.transport(me, id), 'transport'); }
 
-  @Get('orders/:id/report.pdf') @Allow(...SHIPPER, ...CARRIER, ...STAFF) @ApiProduces('application/pdf')
+  @Get('orders/:id/report.pdf') @Allow(...SHIPPER, ...CARRIER, ...STAFF) @Needs('orders:read') @ApiProduces('application/pdf')
   @Doc({ summary: 'Trip report', details: 'Times, distance, the outcome of every package, photos and signatures.', returns: String, errors: ['not_found'] })
   async report(@Me() me: Actor, @Param() { id }: IdParam) { return pdf(await this.documents.report(me, id), 'trip-report'); }
 
-  @Get('invoices') @Allow(...SHIPPER, ...CARRIER, ...STAFF)
+  @Get('invoices') @Allow(...SHIPPER, ...CARRIER, ...STAFF) @Needs('invoices:read')
   @Doc({ summary: 'My invoices, newest first', details: 'Made when a booking is finished, and for a return with a price. Carriers see only their own pay.', returns: InvoicePageDto })
   async list(@Me() me: Actor, @Query() q: PageQuery) {
     return toPage(await this.documents.list(me, q), q.limit, (r) => r.i.number, ({ i, ...r }) => ({ id: i.id, number: invoiceNo(i.number), kind: i.kind, bookingId: i.bookingId, bookingNumber: bookingNo(r.bookingNumber), orderNumber: r.orderNumber === null ? null : orderNo(r.orderNumber), shipperEn: r.shipper, shipperAr: r.shipperAr, issuedAt: i.issuedAt, price: showPrice(me, i) }));
   }
 
-  @Get('invoices/:id/pdf') @Allow(...SHIPPER, ...CARRIER, ...STAFF) @ApiProduces('application/pdf')
+  @Get('invoices/:id/pdf') @Allow(...SHIPPER, ...CARRIER, ...STAFF) @Needs('invoices:read') @ApiProduces('application/pdf')
   @Doc({ summary: 'Invoice, or the payment statement of a carrier', returns: String, errors: ['not_found'] })
   async invoice(@Me() me: Actor, @Param() { id }: IdParam) { return pdf(await this.documents.invoice(me, id), 'invoice'); }
 }

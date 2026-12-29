@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { Actor, Allow, AllowPending, CARRIER, Me, Needs, SHIPPER, STAFF } from '../common/access';
+import { Actor, Allow, AllowPending, CARRIER, Me, Needs, OnBehalf, SHIPPER, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
 import { eitherPageOf, halalas, IdParam, isoTime, lat, lng, name, OkDto, pageNumber, pageQuery, point, time, toPage, uuid } from '../common/dto';
 import { bookingNo, orderNo } from '../common/numbers';
@@ -77,7 +77,7 @@ const view = (me: Actor, { order: o, stops, packages, proofs, booking, driver, v
 export class OrdersController {
   constructor(private orders: OrdersService) {}
 
-  @Get('orders') @Allow(...SHIPPER, ...CARRIER, ...STAFF)
+  @Get('orders') @Allow(...SHIPPER, ...CARRIER, ...STAFF) @Needs('orders:read')
   @Doc({ summary: 'My orders, newest first', details: 'Read on with `cursor`, or ask for one page with `page`.', returns: OrderPageDto })
   async list(@Me() me: Actor, @Query() q: OrderListQuery) {
     const { rows, total } = await this.orders.list(me, q);
@@ -86,19 +86,19 @@ export class OrdersController {
       id: o.id, number: orderNo(o.number), bookingNumber: bookingNo(bookingNumber), kind: o.kind, status: o.status, from, to, stops, driverName, plate, createdAt: o.createdAt, completedAt: o.completedAt })) };
   }
 
-  @Get('orders/:id') @AllowPending(...SHIPPER, ...CARRIER, ...STAFF, 'driver')
+  @Get('orders/:id') @AllowPending(...SHIPPER, ...CARRIER, ...STAFF, 'driver') @Needs('orders:read')
   @Doc({ summary: 'One order with stops, packages and proofs', returns: OrderDto, errors: ['not_found'] })
   async get(@Me() me: Actor, @Param() { id }: IdParam) { return view(me, await this.orders.detail(me, id)); }
 
-  @Get('orders/:id/timeline') @Allow(...SHIPPER, ...CARRIER, ...STAFF)
+  @Get('orders/:id/timeline') @Allow(...SHIPPER, ...CARRIER, ...STAFF) @Needs('orders:read')
   @Doc({ summary: 'What happened, in time order', details: 'Mixes the steps people took with the events the GPS worker found.', returns: TimelineDto, errors: ['not_found'] })
   async timeline(@Me() me: Actor, @Param() { id }: IdParam) { return { items: await this.orders.timeline(me, id) }; }
 
-  @Post('orders/:id/assign') @Allow(...CARRIER)
+  @Post('orders/:id/assign') @Allow(...CARRIER, ...STAFF) @Needs('orders:write') @OnBehalf('carrier', { log: ['driver_chosen', 'order'] })
   @Doc({ summary: 'Assign or change the driver and vehicle', details: 'Possible until loading starts. The driver gets a message and must accept.', returns: OrderDto, errors: ['not_found', 'not_available', 'document_expired', 'wrong_step'] })
   async assign(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: AssignDto) { return view(me, await this.orders.assign(me, id, b.driverId, b.vehicleId)); }
 
-  @Put('orders/:id/return-price') @Allow(...STAFF) @Needs('pricing')
+  @Put('orders/:id/return-price') @Allow(...STAFF) @Needs('pricing:write')
   @Doc({ summary: 'Charge a return trip', details: 'A return is free until staff set the carrier\'s pay here. Margin and VAT are added. The invoice is made when the goods are back.', returns: OrderDto, errors: ['not_found', 'wrong_step'] })
   async priceReturn(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: ReturnPriceDto) { return view(me, await this.orders.priceReturn(me, id, b.carrierHalalas)); }
 

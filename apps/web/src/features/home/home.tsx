@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { Answer } from '@/lib/api';
-import { groupOf, isAdmin, Me, useApp, useGet, useMe, useName, useNow, useWords } from '@/lib/app';
+import { can, groupOf, isAdmin, Me, useApp, useGet, useMe, useName, useNow, useWords } from '@/lib/app';
 import { common, events } from '@/lib/words';
 import { ButtonLink, Columns, Icon, IconName, Loaded, MiniBars, Notice, Page, PartsRing, Ranking, Rolling, Series, ShareRing, Sheet, Tabs, TwoParts, Way } from '@/ui';
 import { words } from './words';
@@ -18,6 +18,7 @@ export function Home() {
   if (me.company && me.company.status !== 'approved') return (
     <Page title={t(me.company.status === 'pending' ? 'pending_title' : 'rejected_title')} narrow><Notice kind={me.company.status === 'pending' ? 'info' : 'warn'} action={isAdmin(me) && <ButtonLink look="main" href={`${base}/company`}>{t('documents')}</ButtonLink>}>{me.company.status === 'pending' ? t('pending') : t('rejected', { reason: me.company.rejectionReason ?? '' })}</Notice></Page>);
   if (me.role === 'driver') return <Page title={t('driver')} narrow>{null}</Page>;
+  if (groupOf(me) === 'staff' && !can(me, 'dashboard:read')) return <Page title={t('staff_home', { name: me.fullName.split(' ')[0]! })} narrow><Notice>{t('staff_home_text')}</Notice></Page>;
   return <Dashboard me={me} />;
 }
 
@@ -28,8 +29,8 @@ function Dashboard({ me }: { me: Me }) {
   return (
     <Page title={t(hour < 12 ? 'hello_1' : hour < 18 ? 'hello_2' : 'hello_3', { name: me.fullName.split(' ')[0]! })} actions={<>
       <Tabs label={t('period')} value={period} onChange={setPeriod} options={(['days', 'weeks', 'months'] as const).map((p) => [p, t(p)])} />
-      <ButtonLink look="main" icon={icon} href={`${base}/${path}`}>{t(word)}</ButtonLink></>}>
-      <Needs group={group} />
+      {(group !== 'staff' || can(me, 'companies:read')) && <ButtonLink look="main" icon={icon} href={`${base}/${path}`}>{t(word)}</ButtonLink>}</>}>
+      <Needs me={me} />
       <Loaded of={graphs}>{(g) => <Widgets g={g} group={group} />}</Loaded>
     </Page>);
 }
@@ -40,8 +41,8 @@ const NEEDS: Record<Group, [count: string, word: Word, path: string, icon: IconN
   shipper: [['bookingsNeedPrice', 'need_price', 'bookings', 'money']],
   carrier: [['ordersWithoutDriver', 'need_driver', 'orders', 'person'], ['documentsExpiring', 'need_papers', 'papers', 'file']],
 };
-function Needs({ group }: { group: Group }) {
-  const { base } = useApp(), t = useWords(words), counts = useGet('/dashboard', undefined, { refreshInterval: 30_000 }).data?.counts as Record<string, number> | undefined, list = NEEDS[group].filter(([k]) => counts?.[k]);
+function Needs({ me }: { me: Me }) {
+  const group = groupOf(me) as Group, { base } = useApp(), t = useWords(words), counts = useGet('/dashboard', undefined, { refreshInterval: 30_000 }).data?.counts as Record<string, number> | undefined, list = NEEDS[group].filter(([k, , path]) => counts?.[k] && (group !== 'staff' || can(me, `${path as 'bookings' | 'orders'}:read`)));
   if (!list.length) return null;
   return <ul aria-label={t('needs')} className="fade flex flex-wrap gap-2">{list.map(([k, word, path, icon]) => <li key={k}><Link href={`${base}/${path}`} className="flex min-h-11 items-center gap-2 rounded-pill bg-warning-soft ps-4 pe-3 font-medium text-warning shadow-sheet transition-shadow hover:shadow-glass"><Icon name={icon} />{t(word, { n: counts![k]! })}<Icon name="next" size={16} /></Link></li>)}</ul>;
 }

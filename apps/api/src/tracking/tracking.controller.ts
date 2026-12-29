@@ -4,7 +4,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { estimateArrival } from './geo';
-import { Actor, Allow, AllowPending, CARRIER, Me, SHIPPER, STAFF } from '../common/access';
+import { Actor, Allow, AllowPending, CARRIER, Me, Needs, SHIPPER, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
 import { IdParam, isoTime, lat, lng, time, uuid } from '../common/dto';
 import { orderNo } from '../common/numbers';
@@ -103,11 +103,11 @@ export class TrackingController {
   @Doc({ summary: 'Send GPS points', details: 'Up to 500 points in one call, also old ones after being offline. The answer means "received": the GPS worker saves them a moment later.', returns: PingsResultDto, status: 202, errors: ['validation', 'not_found'] })
   receive(@Me() me: Actor, @Body() b: PingsDto) { return this.tracking.receive(me, b.orderId, b.pings); }
 
-  @Get('tracking/live') @Allow(...SHIPPER, ...CARRIER, ...STAFF)
+  @Get('tracking/live') @Allow(...SHIPPER, ...CARRIER, ...STAFF) @Needs('tracking:read')
   @Doc({ summary: 'Every active trip with its last position', details: 'Load this once when the map opens, then listen on the WebSocket.\n\n**WebSocket:** Socket.IO, namespace `/live`, with `auth: { token: <accessToken> }`. The server sends `trip` with `{ orderId, number, position?, events[] }` for the trips you may see. After a lost connection, load this route again.', returns: LiveTripsDto })
   async live(@Me() me: Actor, @Query() q: LiveQuery) { return { items: await this.tracking.live(me, q.orderId) }; }
 
-  @Get('orders/:id/track') @Allow(...SHIPPER, ...CARRIER, ...STAFF)
+  @Get('orders/:id/track') @Allow(...SHIPPER, ...CARRIER, ...STAFF) @Needs('tracking:read', 'orders:read')
   @Doc({ summary: 'The driven route, for the replay', returns: TrackDto, errors: ['not_found'] })
   track(@Me() me: Actor, @Param() { id }: IdParam, @Query() q: TrackQuery) { return this.tracking.track(me, id, q); }
 }

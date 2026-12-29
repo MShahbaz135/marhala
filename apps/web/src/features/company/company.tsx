@@ -1,14 +1,14 @@
 'use client';
 import { useState } from 'react';
 import { api, type Answer } from '@/lib/api';
-import { isAdmin, refresh, useAction, useGet, useMe, useName, useWords } from '@/lib/app';
+import { groupOf, isAdmin, refresh, useAction, useGet, useMe, useName, useWords } from '@/lib/app';
 import { common, companyStates } from '@/lib/words';
 import { Button, Code, Facts, Form, Loaded, Notice, Page, Panel, Phone, SelectField, Sheet, Tag, TextField, toast } from '@/ui';
 import { Documents } from '@/ui-parts/documents';
 import { words } from './words';
 
 export type CompanyData = Answer<'/companies/{id}'>;
-const KINDS = ['commercial_registration', 'tax_certificate', 'transport_licence', 'other'] as const;
+export const COMPANY_PAPERS = ['commercial_registration', 'tax_certificate', 'transport_licence', 'other'] as const;
 export const COMPANY_TAG = { pending: 'warn', approved: 'good', rejected: 'bad' } as const;
 
 /** The facts of a company, for its own people and for staff. */
@@ -30,7 +30,7 @@ export function Company() {
           {x.status === 'pending' && <Notice kind="warn">{t('pending')}</Notice>}
           {x.status === 'rejected' && <Notice kind="bad">{t('rejected', { reason: x.rejectionReason ?? '' })} {admin && t('rejected_next')}</Notice>}
           <CompanyFacts company={x} />
-          <Documents items={x.documents} kinds={KINDS} onAdd={admin ? async (doc) => { await api.post('/companies/{id}/documents', doc, { id: x.id }); await reload(); } : undefined}
+          <Documents items={x.documents} kinds={COMPANY_PAPERS} onAdd={admin ? async (doc) => { await api.post('/companies/{id}/documents', doc, { id: x.id }); await reload(); } : undefined}
             onRemove={admin ? async (documentId) => { await api.del('/companies/{id}/documents/{documentId}', { id: x.id, documentId }); await reload(); } : undefined} />
           <Panel title={t('change')} open={editing} onClose={() => setEditing(false)}><CompanyForm company={x} onDone={() => setEditing(false)} /></Panel>
         </>)}
@@ -38,9 +38,9 @@ export function Company() {
     </Page>);
 }
 
-function CompanyForm({ company, onDone }: { company: CompanyData; onDone: () => void }) {
-  const t = useWords(words), c = useWords(common), name = useName(), cities = useGet('/cities').data?.items ?? [];
-  const open = company.status !== 'approved'; // after the approval only staff can change the number
+export function CompanyForm({ company, onDone }: { company: CompanyData; onDone: () => void }) {
+  const t = useWords(words), c = useWords(common), name = useName(), cities = useGet('/cities').data?.items ?? [], me = useMe().data;
+  const open = company.status !== 'approved' || (!!me && groupOf(me) === 'staff'); // after the approval only staff can change the number
   const [v, set] = useState({ nameEn: company.nameEn, nameAr: company.nameAr, crNumber: company.crNumber, phone: company.phone, email: company.email, taxNumber: company.taxNumber ?? '', cityId: String(company.cityId ?? '') });
   const field = (key: keyof typeof v) => ({ name: key, value: v[key], onChange: (e: { target: { value: string } }) => set((o) => ({ ...o, [key]: e.target.value })) });
   const save = useAction(async () => {

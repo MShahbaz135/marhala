@@ -17,6 +17,7 @@ export const ERRORS = {
   too_many_tries: [429, 'Too many tries. Wait 15 minutes.', 'محاولات كثيرة. انتظر 15 دقيقة.'],
   already_exists: [409, 'This already exists.', 'هذا موجود مسبقا.'],
   already_taken: [409, 'Already taken by another carrier.', 'تم قبول الحجز من ناقل آخر.'],
+  not_for_carrier: [409, 'This carrier cannot accept this booking. The shipper chose who may see it.', 'لا يمكن لهذا الناقل قبول هذا الحجز. الشاحن اختار من يراه.'],
   booking_closed: [409, 'This booking is closed.', 'هذا الحجز مغلق.'],
   wrong_step: [409, 'This is not possible at the current step.', 'هذا غير ممكن في المرحلة الحالية.'],
   scan_started: [409, 'A package is already scanned, so this cannot be cancelled.', 'تم مسح طرد بالفعل، لا يمكن الإلغاء.'],

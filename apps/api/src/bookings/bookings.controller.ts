@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { Actor, Allow, CARRIER, Me, SHIPPER, STAFF, Needs } from '../common/access';
+import { Actor, Allow, CARRIER, Me, Needs, OnBehalf, SHIPPER, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
 import { halalas, IdParam, isoTime, name, numberedPageOf, numberedQuery, pageOf, pageQuery, phone, time, toPage, uuid } from '../common/dto';
 import { bookingNo, orderNo } from '../common/numbers';
@@ -85,38 +85,38 @@ const full = (actor: Actor, b: Awaited<ReturnType<BookingsService['get']>>) => (
 export class BookingsController {
   constructor(private bookings: BookingsService, private importer: BookingImport) {}
 
-  @Post() @Allow(...SHIPPER)
+  @Post() @Allow(...SHIPPER, ...STAFF) @Needs('bookings:write') @OnBehalf('shipper', { log: ['booking_added', 'booking'] })
   @Doc({ summary: 'Make a booking', details: 'Creates one order per vehicle and one package per unit. A truck visits only the stops where its own packages are loaded or unloaded. When the route has no rate, the status is `needs_price` until staff set one.', returns: BookingDto, status: 201, errors: ['validation', 'not_found', 'company_not_approved'] })
   async create(@Me() me: Actor, @Body() b: NewBookingDto) { return full(me, await this.bookings.create(me, b)); }
 
-  @Post('import') @Allow(...SHIPPER)
+  @Post('import') @Allow(...SHIPPER, ...STAFF) @Needs('bookings:write') @OnBehalf('shipper', { log: ['bookings_imported', 'company'] })
   @Doc({ summary: 'Many bookings from a CSV file', details: `First line: \`${HEADER.join()}\`. Rows with the same \`ref\` are one booking, so a booking can have several products, pickups and deliveries. Times are Saudi time, such as 2026-12-30 08:00. With \`check\` everything is tested and nothing is saved. All or nothing.`, returns: BookingImportResultDto, errors: ['validation', 'company_not_approved'] })
   importCsv(@Me() me: Actor, @Body() b: BookingImportDto) { return this.importer.run(me, b.csv, b.check); }
 
-  @Get() @Allow(...SHIPPER, ...CARRIER, ...STAFF)
+  @Get() @Allow(...SHIPPER, ...CARRIER, ...STAFF) @Needs('bookings:read')
   @Doc({ summary: 'My bookings', details: 'Shippers see their own, carriers the ones they accepted, staff all of them. Newest first, with page numbers.', returns: BookingPageDto })
   async list(@Me() me: Actor, @Query() q: BookingListQuery) {
     const { total, items } = await this.bookings.list(me, q);
     return { total, items: items.map((b) => ({ ...view(me, b), stops: b.stops, trucks: b.trucks })) };
   }
 
-  @Get('open') @Allow(...CARRIER)
+  @Get('open') @Allow(...CARRIER, ...STAFF) @Needs('bookings:read') @OnBehalf('carrier')
   @Doc({ summary: 'Bookings a carrier can accept now', returns: OpenBookingPageDto, errors: ['company_not_approved'] })
   async browse(@Me() me: Actor, @Query() q: BrowseQuery) { return toPage(await this.bookings.browse(me, q), q.limit, (b) => b.number, (b) => ({ ...view(me, b), stops: b.stops })); }
 
-  @Get(':id') @Allow(...SHIPPER, ...CARRIER, ...STAFF)
+  @Get(':id') @Allow(...SHIPPER, ...CARRIER, ...STAFF) @Needs('bookings:read')
   @Doc({ summary: 'One booking', returns: BookingDto, errors: ['not_found'] })
   async get(@Me() me: Actor, @Param() { id }: IdParam) { return full(me, await this.bookings.get(me, id)); }
 
-  @Post(':id/accept') @Allow(...CARRIER)
+  @Post(':id/accept') @Allow(...CARRIER, ...STAFF) @Needs('bookings:write') @OnBehalf('carrier', { log: ['booking_accepted', 'booking'] })
   @Doc({ summary: 'Accept a booking at the set price', details: 'Only the first carrier wins.', returns: BookingDto, errors: ['not_found', 'already_taken', 'booking_closed', 'company_not_approved'] })
   async accept(@Me() me: Actor, @Param() { id }: IdParam) { return full(me, await this.bookings.accept(me, id)); }
 
-  @Put(':id/price') @Allow(...STAFF) @Needs('pricing')
+  @Put(':id/price') @Allow(...STAFF) @Needs('pricing:write')
   @Doc({ summary: 'Set the price of a booking without a rate', details: 'Margin and VAT are added. The booking then opens to carriers.', returns: BookingDto, errors: ['validation', 'not_found', 'wrong_step'] })
   async price(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: PriceDto) { return full(me, await this.bookings.setPrice(me, id, b.carrierHalalasPerVehicle)); }
 
-  @Post(':id/cancel') @Allow(...SHIPPER, ...STAFF) @Needs('bookings')
+  @Post(':id/cancel') @Allow(...SHIPPER, ...STAFF) @Needs('bookings:delete')
   @Doc({ summary: 'Cancel a booking and its orders', details: 'Shippers can cancel until the first package is scanned, staff until the truck leaves.', returns: BookingDto, errors: ['not_found', 'wrong_step', 'scan_started'] })
   async cancel(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: CancelDto) { return full(me, await this.bookings.cancel(me, id, b.reason)); }
 }
