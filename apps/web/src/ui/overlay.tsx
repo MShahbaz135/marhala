@@ -9,15 +9,15 @@ import { Icon } from './icon';
 
 const words = both({ en: { close: 'Close', cancel: 'Go back' }, ar: { close: 'إغلاق', cancel: 'رجوع' } });
 
-/** A panel from the end side, a bottom sheet on a phone. For adding and changing one thing without leaving the list. */
-export function Panel({ title, open, onClose, children }: { title: ReactNode; open: boolean; onClose: () => void; children: ReactNode }) {
+/** A panel from the end side, a bottom sheet on a phone. For adding and changing one thing without leaving the list. `wide` is for a map. */
+export function Panel({ title, open, onClose, children, wide }: { title: ReactNode; open: boolean; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null), t = useWords(words);
   useEffect(() => { const d = ref.current!; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open]);
   return (
     <dialog ref={ref} aria-label={typeof title === 'string' ? title : undefined} onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}
       className="m-0 h-dvh max-h-none w-full max-w-none bg-transparent backdrop:bg-ink/30 backdrop:fade">
       {open && <div className="flex h-full items-end justify-end tab:items-stretch tab:p-3" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-        <div className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-card bg-sheet shadow-glass max-tab:rise tab:slide-in tab:max-h-none tab:w-lg tab:rounded-card">
+        <div className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-card bg-sheet shadow-glass max-tab:rise tab:slide-in tab:max-h-none tab:rounded-card ${wide ? 'tab:w-160' : 'tab:w-lg'}`}>
           <header className="flex items-center justify-between gap-3 px-6 pt-4 pb-2"><h2 className="text-heading font-medium">{title}</h2><IconButton icon="close" label={t('close')} onClick={onClose} /></header>
           <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-6">{children}</div>
         </div>

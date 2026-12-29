@@ -638,6 +638,74 @@
         ]
       }
     },
+    "/v1/bookings/addresses": {
+      "get": {
+        "description": "For the address field of a new booking. At most 8, the newest first. Saved places appear only when they were used in a booking.",
+        "operationId": "bookings_addresses",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "One or more words of the address. Nothing is found without a word",
+            "schema": {
+              "maxLength": 300,
+              "default": "",
+              "type": "string"
+            }
+          },
+          {
+            "name": "companyId",
+            "required": false,
+            "in": "query",
+            "description": "Only for staff: the shipper they work for",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsedAddressesDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`company_not_approved`: Your company is waiting for approval.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Addresses this shipper used before",
+        "tags": [
+          "Bookings"
+        ],
+        "x-permission": [
+          "bookings:write"
+        ],
+        "x-roles": [
+          "shipper_admin",
+          "shipper_member",
+          "staff_admin",
+          "staff_agent"
+        ]
+      }
+    },
     "/v1/bookings/{id}": {
       "get": {
         "operationId": "bookings_get",
@@ -8865,13 +8933,31 @@
                     "delivery"
                   ]
                 },
+                "address": {
+                  "description": "Any address in one line. The part before the first comma becomes the name of the stop",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "lat": {
+                  "type": "number",
+                  "minimum": -90,
+                  "maximum": 90
+                },
+                "lng": {
+                  "description": "The nearest city decides the price",
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
                 "locationId": {
+                  "description": "A saved place instead of `address`, `lat` and `lng`",
                   "type": "string",
                   "format": "uuid",
                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                 },
                 "receiverName": {
-                  "description": "Left out: the contact person of the location",
+                  "description": "Required for a delivery. With a saved place its contact person is used when left out",
                   "type": "string",
                   "minLength": 2,
                   "maxLength": 120
@@ -8882,8 +8968,7 @@
                 }
               },
               "required": [
-                "kind",
-                "locationId"
+                "kind"
               ]
             },
             "description": "In driving order. The first is a pickup and the last is a delivery"
@@ -10006,6 +10091,46 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "UsedAddressesDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "lat": {
+                  "type": "number"
+                },
+                "lng": {
+                  "type": "number"
+                },
+                "receiverName": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "receiverPhone": {
+                  "type": "string",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "address",
+                "lat",
+                "lng",
+                "receiverName",
+                "receiverPhone"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       },
       "PriceDto": {

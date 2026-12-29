@@ -18,6 +18,12 @@ export async function signIn(page: Page, phone: string, password = DEMO_PASSWORD
   return (await done.json() as { accessToken: string }).accessToken;
 }
 
+/** Types a few words in an address field and takes the address that was used before. */
+export async function pickAddress(page: Page, label: string, words: string, whole = new RegExp(words)) {
+  const box = page.getByRole('combobox', { name: label, exact: true }); await box.click(); await box.fill(words);
+  await page.getByRole('option', { name: whole }).click(); await expect(box).toHaveValue(whole);
+}
+
 export async function getJson<T>(page: Page, token: string, path: string) {
   return await (await page.request.get(`${API}${path}`, { headers: { authorization: `Bearer ${token}` } })).json() as T;
 }

@@ -144,6 +144,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/bookings/addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Addresses this shipper used before
+         * @description For the address field of a new booking. At most 8, the newest first. Saved places appear only when they were used in a booking.
+         */
+        get: operations["bookings_addresses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/bookings/{id}": {
         parameters: {
             query?: never;
@@ -1894,9 +1914,17 @@ export interface components {
             stops: {
                 /** @enum {string} */
                 kind: "pickup" | "delivery";
-                /** Format: uuid */
-                locationId: string;
-                /** @description Left out: the contact person of the location */
+                /** @description Any address in one line. The part before the first comma becomes the name of the stop */
+                address?: string;
+                lat?: number;
+                /** @description The nearest city decides the price */
+                lng?: number;
+                /**
+                 * Format: uuid
+                 * @description A saved place instead of `address`, `lat` and `lng`
+                 */
+                locationId?: string;
+                /** @description Required for a delivery. With a saved place its contact person is used when left out */
                 receiverName?: string;
                 /** @example +966512345678 */
                 receiverPhone?: string;
@@ -2236,6 +2264,15 @@ export interface components {
                 }[];
             }[];
             nextCursor: string | null;
+        };
+        UsedAddressesDto: {
+            items: {
+                address: string;
+                lat: number;
+                lng: number;
+                receiverName: string | null;
+                receiverPhone: string | null;
+            }[];
         };
         PriceDto: {
             /** @description Money in halalas. 2450 means SAR 24.50 */
@@ -4685,6 +4722,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpenBookingPageDto"];
+                };
+            };
+            /** @description `company_not_approved`: Your company is waiting for approval. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    bookings_addresses: {
+        parameters: {
+            query?: {
+                /** @description One or more words of the address. Nothing is found without a word */
+                search?: string;
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsedAddressesDto"];
                 };
             };
             /** @description `company_not_approved`: Your company is waiting for approval. */

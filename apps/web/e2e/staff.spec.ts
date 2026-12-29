@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { checkScreen, getJson, PEOPLE, ready, signIn, watchErrors } from './helpers';
+import { checkScreen, getJson, PEOPLE, pickAddress, ready, signIn, watchErrors } from './helpers';
 
 /** A staff admin may do everything here, for every company. A staff agent does only what the admin ticked. */
 const dialog = (page: Page) => page.getByRole('dialog');
@@ -42,8 +42,8 @@ test('a staff admin books for a shipper, accepts for a carrier and chooses the d
   const token = await signIn(page, PEOPLE.staff), carrier = (await companies(page, token))[CARRIER]!; // the drivers of the demo data are all on a trip
   for (const [path, data] of [['drivers', { fullName: 'Free Driver', phone: '0519999105', nationalId: '1099999105', licenseNumber: 'LIC-FREE-1', licenseExpiresOn: '2030-01-01', password: `driver-${Date.now()}` }], ['vehicles', { plate: 'FRE 105', type: 'box', capacityKg: 9000, registrationExpiresOn: '2030-01-01' }]] as const) { const made = await page.request.post(`${API}/${path}?companyId=${carrier}`, { headers: { authorization: `Bearer ${token}` }, data }); expect(made.ok(), await made.text()).toBeTruthy(); }
   await open(page, 'bookings'); await page.getByRole('link', { name: 'New booking' }).click(); await choose(page, 'Shipper', SHIPPER); await said(page, `You work for ${SHIPPER}.`);
-  await choose(page, 'Pickup', 'Riyadh warehouse'); await choose(page, 'Delivery', 'Jeddah branch'); await page.getByLabel('Who receives').fill('Huda Omar'); await page.getByLabel('Phone of the receiver').fill('0555123456');
-  await page.getByLabel('Kind of vehicle').selectOption('box'); await page.getByLabel('Weight in each').fill('4000'); await page.getByLabel('What do you send?').fill('Staff test goods');
+  await pickAddress(page, 'Pickup', 'Riyadh warehouse'); await pickAddress(page, 'Delivery', 'Jeddah branch'); await page.getByLabel('Who receives').fill('Huda Omar'); await page.getByLabel('Phone of the receiver').fill('0555123456');
+  await page.getByRole('radio', { name: 'Box' }).check(); await page.getByLabel('Weight in each').fill('4000'); await page.getByLabel('What do you send?').fill('Staff test goods');
   await page.getByRole('button', { name: /Book for SAR/ }).click(); await expect(page).toHaveURL(/bookings\/[0-9a-f-]{36}/); await said(page, 'Open for carriers'); await said(page, SHIPPER);
   const booking = page.url(); await page.locator('tbody a').first().click(); await expect(page).toHaveURL(/orders\/[0-9a-f-]{36}/); await ready(page); await expect(page.getByRole('button', { name: 'Choose driver and vehicle' })).toHaveCount(0); await page.goto(booking); // no carrier yet, so no driver
   await page.getByRole('button', { name: 'Accept for a carrier' }).click(); await dialog(page).getByRole('button', { name: 'Accept booking' }).click(); await expect(dialog(page).getByText('Choose a company first')).toBeVisible();
@@ -77,7 +77,7 @@ test('the admin ticks read, write and delete, and the agent gets exactly that', 
 
   const context = await browser.newContext(), agent = await context.newPage(), errors = watchErrors(agent), token = await signIn(agent, phone, password), ids = await companies(agent, token); await open(agent, 'home'); await said(agent, 'Choose a part of the platform in the menu.');
   expect((await agent.getByRole('navigation', { name: 'Main menu' }).getByRole('link').allTextContents())).toEqual(['Home', 'Bookings']);
-  await open(agent, `bookings/new?company=${ids[SHIPPER]}`); await said(agent, `You work for ${SHIPPER}.`); await choose(agent, 'Pickup', 'Riyadh warehouse'); // booking needs the places, so they can be chosen here
+  await open(agent, `bookings/new?company=${ids[SHIPPER]}`); await said(agent, `You work for ${SHIPPER}.`); await pickAddress(agent, 'Pickup', 'Riyadh warehouse'); // booking needs the addresses, so they are found without the right to see the places
   await open(agent, 'bookings'); await agent.getByRole('button', { name: 'Open', exact: false }).first().click(); await agent.locator('tbody a').first().click(); await ready(agent); await expect(agent.getByRole('button', { name: 'Cancel booking' })).toHaveCount(0);
   for (const path of ['places', 'companies', 'drivers', 'orders', 'tracking', 'pricing', 'settings', 'staff', 'activity']) { await open(agent, path); await said(agent, 'You may not see this page'); }
   for (const lang of ['en', 'ar']) await checkScreen(agent, `/${lang}/home`);

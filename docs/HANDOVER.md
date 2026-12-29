@@ -1,6 +1,6 @@
 # Handover
 
-Last change: 24 December 2026. **Start here, then read `AGENTS.md` (rules) and `docs/DESIGN.md` (design rule).** `README.md` says how to start the project and which commands exist.
+Last change: 29 December 2026. **Start here, then read `AGENTS.md` (rules) and `docs/DESIGN.md` (design rule).** `README.md` says how to start the project and which commands exist.
 
 ## Where we are
 
@@ -12,7 +12,7 @@ Marhala (temporary name) is a freight platform for Saudi Arabia: shippers book t
 | Real phone: camera, GPS in the background for 8 hours, install on Android | **Not tested. This is the next step** |
 | 7: security test, backup test, pilot customers, app stores, real server | Not started |
 
-Tests on 24 December: 316 API, 36 logic (web and mobile) and 90 browser tests pass, on the owner's Windows PC. The load test with 1,000 trucks passed on Linux and has not been run on Windows. The mobile app has not been started on Windows.
+Tests on 29 December: 325 API, 40 logic (web and mobile) and 96 browser tests pass, on the owner's Windows PC. The load test with 1,000 trucks passed on Linux and has not been run on Windows. The mobile app has not been started on Windows.
 
 ## The owner
 
@@ -27,6 +27,8 @@ Tests on 24 December: 316 API, 36 logic (web and mobile) and 90 browser tests pa
 - The pages before sign-in show trucks on roads from above, with the form on a white card (24 December, chosen from four designs). It replaces the desert picture. It is the only picture in the product, and the only thing that moves for decoration: see "Picture" in `docs/DESIGN.md`.
 - Every order card shows the order number and the **current event**. No Late, On time or No signal.
 - **Rights of our own team (24 December):** the super admin (`staff_admin`) may see and do everything, also for every shipper and carrier: add companies, bookings, places, products, drivers and vehicles. He gives each team member (`staff_agent`) read, write and delete for each part. "Delete" is taking away: cancel, reject, block, switch off, archive or remove. History always stays. Only a super admin manages the team.
+- **New booking (29 December):** the first stop is always the pickup and the last one the delivery; people add stops only between them. The address fields are open: any text, with its point on the map. Saved places are not offered there, only addresses that were used in an earlier booking.
+- **Design of the new booking page (29 December):** design 3, "Route on top". The addresses stand in one row, a wide map with the route is under them, and the bar with the price and the Book button is always in sight. **No pictures of vehicles**, only their names. Pickup and delivery take any date and time.
 - Name, logo, colours and font must stay easy to change (`packages/brand`).
 - Fixed price now. Leave room for bidding later.
 - English and Arabic, left to right and right to left.
@@ -70,7 +72,9 @@ Tests on 24 December: 316 API, 36 logic (web and mobile) and 90 browser tests pa
 - Done: the dashboard (`apps/web/src/features/home`), design "Widgets": number cards, graphs and rings for 7 days, 8 weeks or 12 months, without a map. Its numbers come from `GET /dashboard/graphs` (`apps/api/src/reports/graphs.ts`). The phone app still uses the old `/dashboard`.
 - Done: the booking list (`apps/web/src/features/bookings/list.tsx`). No price and no vehicle type. Pickup and delivery are two columns, each with the place and its address, two lines at most. It shows the plate, the driver, the pickup date with the time, and pages of 10. The order list has the same pages. `usePages` and `useListAddress` do the work on the web; `GET /orders` gives pages by `page` for the web and by `cursor` for the phone app (`eitherPageOf`). The other lists still have "Show more".
 - Done: rights for the team, and staff can do all the work of a shipper or carrier (24 December). The old yes/no rights are changed by `drizzle/0006_module_permissions.sql`; `pnpm dev` runs it. An agent who had "Companies" can now also add and change companies.
-- Next: the owner chooses the next screen.
+- Done: the addresses of the new booking (29 December). `address-field.tsx` and `address.ts` in `apps/web/src/features/bookings`, `GET /bookings/addresses`, and `packages/map-data/src/address.ts` (one line of text becomes a name and an address; the nearest city decides the price). `POST /bookings` takes `address`, `lat` and `lng`, or a `locationId`, which only the CSV import still uses.
+- Done: the new booking page in design 3 (29 December). `form.tsx` and `route-map.tsx` in `apps/web/src/features/bookings`, and `Pills` in `src/ui/form.tsx`. A press on the wide map opens the exact map at that place. "Carriers can accept until" follows the pickup time until the person types it. The server refuses a pickup in the past, at the pickup field.
+- **Waiting for the owner:** suggestions of real streets, and a map with streets, need an online map service (Google Maps with daily limits, or OpenStreetMap). Today the field knows only used addresses and our cities, and the built-in map shows only the coast, borders, highways and cities.
 
 **Next**
 1. Start the mobile app on a real Android phone (`README.md`, "On a real phone") and do one full trip: scan with the camera, photo, signature, no internet for a while, screen off while driving.
@@ -85,6 +89,7 @@ Tests on 24 December: 316 API, 36 logic (web and mobile) and 90 browser tests pa
 
 **Known and accepted for now**
 - Leaving the new booking form loses what was typed.
+- A pickup or delivery far from every city still gets the price of the nearest one.
 - Uploaded files are in a local folder (`apps/api/storage`). A real server needs file storage.
 - `com.example.freight` in `apps/mobile/app.config.ts` must change before a store release.
 - Legal name, support email and support phone in `packages/brand/src/identity.ts` are examples.
@@ -105,5 +110,6 @@ Then update this file: the date, the state, new traps, and open points. Keep it 
 
 ## Documents of the owner (only he can open them)
 
+- New booking designs: https://claude.ai/artifact/CsvsFHNoEAWxpFLFo3cQG5
 - Plan: https://claude.ai/artifact/Nc35ZYLDFHXN5pjwE3zaV7
 - Design: https://claude.ai/artifact/18FxrHYNErsvykYNWJ1ccX

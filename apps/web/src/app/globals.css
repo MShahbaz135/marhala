@@ -33,6 +33,8 @@
   dialog { color: inherit; }
 }
 @utility glass { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); box-shadow: var(--sh-glass); }
+/* Words on a map stay readable where a road runs under them. */
+@utility halo { text-shadow: 0 0 3px var(--c-map-land), 0 0 3px var(--c-map-land), 0 0 4px var(--c-map-land); }
 @utility no-bar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
 @utility mirror { &:where(:dir(rtl) *, :dir(rtl)) { transform: scaleX(-1); } }
 @utility ltr-only { direction: ltr; unicode-bidi: isolate; }

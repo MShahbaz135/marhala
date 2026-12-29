@@ -1,10 +1,11 @@
 import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { wholeAddress } from '@freight/map-data';
 import { ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { Actor, Allow, CARRIER, Me, Needs, OnBehalf, SHIPPER, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
-import { halalas, IdParam, isoTime, name, numberedPageOf, numberedQuery, pageOf, pageQuery, phone, time, toPage, uuid } from '../common/dto';
+import { halalas, IdParam, isoTime, lat, lng, name, numberedPageOf, numberedQuery, pageOf, pageQuery, phone, time, toPage, uuid } from '../common/dto';
 import { bookingNo, orderNo } from '../common/numbers';
 import { bookingStatus, bookingVisibility, orderKind, orderStatus, stopKind, vehicleType } from '../db/schema';
 import { BookingsService } from './bookings.service';
@@ -13,8 +14,13 @@ import { BookingImport, HEADER } from './import';
 const text = (max: number) => z.string().trim().min(1).max(max);
 export class NewBookingDto extends createZodDto(z.object({
   stops: z.array(z.object({
-    kind: z.enum(stopKind.enumValues), locationId: uuid,
-    receiverName: name.optional().describe('Left out: the contact person of the location'), receiverPhone: phone.optional(),
+    kind: z.enum(stopKind.enumValues), address: text(300).optional().describe('Any address in one line. The part before the first comma becomes the name of the stop'), lat: lat.optional(), lng: lng.optional().describe('The nearest city decides the price'),
+    locationId: uuid.optional().describe('A saved place instead of `address`, `lat` and `lng`'),
+    receiverName: name.optional().describe('Required for a delivery. With a saved place its contact person is used when left out'), receiverPhone: phone.optional(),
+  }).superRefine((s, ctx) => {
+    if (s.locationId) return;
+    if (!s.address) ctx.addIssue({ code: 'custom', path: ['address'], message: 'Write an address or choose it on the map' });
+    else if (s.lat === undefined || s.lng === undefined) ctx.addIssue({ code: 'custom', path: ['address'], message: 'Choose the point on the map' });
   })).min(2).max(20).describe('In driving order. The first is a pickup and the last is a delivery'),
   vehicleType: z.enum(vehicleType.enumValues), vehicleCount: z.int().min(1).max(50).default(1).describe('One order is created per vehicle'),
   goodsDescription: text(200), weightKg: z.int().min(1).max(100_000).describe('Per vehicle'), notes: text(1000).optional(), isUrgent: z.boolean().default(false),
@@ -56,6 +62,8 @@ class BookingDto extends createZodDto(base.extend({
   orders: z.array(z.object({ id: uuid, number: z.string(), parentNumber: z.string().nullable(), kind: z.enum(orderKind.enumValues), vehicleNo: z.int(), status: z.enum(orderStatus.enumValues) })).describe('Empty for a carrier that is only browsing'),
 })) {}
 class BookingListQuery extends createZodDto(numberedQuery.extend({ status: z.enum(bookingStatus.enumValues).optional(), search: z.string().trim().max(100).optional().describe('Booking number, goods or place') })) {}
+class AddressQuery extends createZodDto(z.object({ search: z.string().trim().max(300).default('').describe('One or more words of the address. Nothing is found without a word') })) {}
+class UsedAddressesDto extends createZodDto(z.object({ items: z.array(z.object({ address: z.string(), lat: z.number(), lng: z.number(), receiverName: z.string().nullable(), receiverPhone: z.string().nullable() })) })) {}
 class BrowseQuery extends createZodDto(pageQuery.extend({ vehicleType: z.enum(vehicleType.enumValues).optional(), fromCityId: z.coerce.number().int().optional(), toCityId: z.coerce.number().int().optional() })) {}
 
 type Row = Awaited<ReturnType<BookingsService['browse']>>[number];
@@ -103,6 +111,10 @@ export class BookingsController {
   @Get('open') @Allow(...CARRIER, ...STAFF) @Needs('bookings:read') @OnBehalf('carrier')
   @Doc({ summary: 'Bookings a carrier can accept now', returns: OpenBookingPageDto, errors: ['company_not_approved'] })
   async browse(@Me() me: Actor, @Query() q: BrowseQuery) { return toPage(await this.bookings.browse(me, q), q.limit, (b) => b.number, (b) => ({ ...view(me, b), stops: b.stops })); }
+
+  @Get('addresses') @Allow(...SHIPPER, ...STAFF) @Needs('bookings:write') @OnBehalf('shipper')
+  @Doc({ summary: 'Addresses this shipper used before', details: 'For the address field of a new booking. At most 8, the newest first. Saved places appear only when they were used in a booking.', returns: UsedAddressesDto, errors: ['company_not_approved'] })
+  async addresses(@Me() me: Actor, @Query() q: AddressQuery) { return { items: (await this.bookings.usedAddresses(me.companyId!, q.search)).map(({ name, address, ...s }) => ({ address: wholeAddress({ name, address }), ...s })) }; }
 
   @Get(':id') @Allow(...SHIPPER, ...CARRIER, ...STAFF) @Needs('bookings:read')
   @Doc({ summary: 'One booking', returns: BookingDto, errors: ['not_found'] })
