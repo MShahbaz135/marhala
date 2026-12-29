@@ -28,6 +28,7 @@ All values live in `packages/brand/src/theme.ts`. Web reads them as CSS variable
 ## Trucks and orders
 - Show the **current event** (To pickup, Loading, In transit, Arriving, Unloading, Delivered), in its colour with its icon. **Never show Late, On time or No signal.** An old position is a dashed marker with "Updated 47 min ago".
 - **Several stops** are a rail: square = pickup, circle = delivery, filled = done, crossed = failed, and the truck between them. On the map the stops have numbers, the driven road is solid, the next leg is light, later legs are dotted.
+- In the **new booking** the stops are one row of address fields above a wide map (chosen by the owner on 29 December 2026). The pins have the same shapes: square = pickup, circle = delivery, empty = only the city is known. A kind of vehicle is a pill with its name, without a picture.
 - A **return** says "Return of ORD0000012" beside its own number.
 
 ## English and Arabic

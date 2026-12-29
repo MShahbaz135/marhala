@@ -60,6 +60,8 @@ describe('making a booking', () => {
       [{ vehicleCount: 0 }, 400], [{ weightKg: -5 }, 400], [{ vehicleType: 'rocket' }, 400], [{ visibility: 'chosen' }, 400], [{ visibility: 'chosen', carrierIds: [other.company.id] }, 404],
     ];
     for (const [over, status] of cases) await m.shipper.api('post', '/bookings', m.body(over), status);
+    const past = await m.shipper.api('post', '/bookings', m.body({ pickupAt: inHours(-2), closesAt: inHours(-3) }), 400);
+    expect(past.body.details).toMatchObject([{ field: 'pickupAt' }]); // the field that the person must change
     expect([await count(w.db, 'bookings'), await count(w.db, 'orders'), await count(w.db, 'packages')]).toEqual([0, 0, 0]);
   });
   it('is only for shippers with an approved company', async () => {

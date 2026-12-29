@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { checkScreen, getJson, PEOPLE, ready, signIn, watchErrors } from './helpers';
+import { checkScreen, getJson, PEOPLE, ready, signIn, watchErrors, pickAddress } from './helpers';
 
 const API = 'http://localhost:4100/v1';
 type Order = { id: string; number: string; status: string; stops: { id: string; kind: string; lat: number; lng: number; name: string }[]; packages: { code: string; pickupStatus: string; pickupStopId: string }[] };
@@ -119,9 +119,9 @@ test('a booking with two pickups goes from the form to the driver', async ({ pag
   await signIn(page, PEOPLE.shipper); await page.goto('/en/bookings/new'); await ready(page);
   const choose = async (label: string, nth: number, text: string) => { const box = page.getByRole('combobox', { name: label, exact: true }).nth(nth); await box.click(); await box.fill(text.slice(0, 5)); await page.getByRole('option', { name: new RegExp(text) }).click(); await expect(box).toHaveValue(text); };
   await page.getByRole('button', { name: /Send the booking/ }).click(); await expect(page.locator('p[role=alert]')).toBeVisible(); // empty: the fields say what is missing
-  await choose('Pickup', 0, 'Riyadh warehouse'); await page.getByRole('button', { name: 'Add a pickup' }).click(); await choose('Pickup', 1, 'Dammam warehouse'); await choose('Delivery', 0, 'Jeddah branch');
+  await pickAddress(page, 'Pickup', 'Riyadh warehouse'); await page.getByRole('button', { name: 'Add a stop' }).click(); await page.getByRole('button', { name: 'Pick up here' }).click(); await pickAddress(page, 'Stop 2', 'Dammam warehouse'); await pickAddress(page, 'Delivery', 'Jeddah branch');
   await page.getByLabel('Who receives').fill('Huda Omar'); await page.getByLabel('Phone of the receiver').fill('0555123456');
-  await page.getByLabel('Kind of vehicle').selectOption('box'); await page.getByLabel('Weight in each').fill('4000'); await page.getByLabel('What do you send?').fill('Test pumps');
+  await page.getByRole('radio', { name: 'Box' }).check(); await page.getByLabel('Weight in each').fill('4000'); await page.getByLabel('What do you send?').fill('Test pumps');
   for (const [n, product, from] of [[0, 'Water pump 240 V', '1. Riyadh warehouse'], [1, 'Valve 80 mm', '2. Dammam warehouse']] as const) { await page.getByRole('button', { name: 'Add a product' }).click(); await choose('Product', n, product); await page.getByLabel('Pieces').nth(n).fill('2'); await page.getByLabel('Load at').nth(n).selectOption({ label: from }); }
   await expect(page.getByRole('button', { name: 'Book for SAR 3,225.75' })).toBeVisible(); // (2,400 + 150) + 10% + 15%
   await page.getByRole('button', { name: /Book for/ }).click(); await expect(page).toHaveURL(/bookings\/[0-9a-f-]{36}/); await expect(page.getByText('Open for carriers', { exact: true })).toBeVisible(); const url = page.url();

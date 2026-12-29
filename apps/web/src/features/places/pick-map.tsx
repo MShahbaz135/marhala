@@ -6,16 +6,16 @@ import { Icon, IconButton } from '@/ui';
 import { words } from './words';
 
 const UNITS = 48, RAD = Math.PI / 180, TOP = project(0, 33)[1];
-const unproject = (x: number, y: number) => ({ lng: x / UNITS + 33, lat: (2 * Math.atan(Math.exp(((TOP - y) / UNITS) * RAD)) - Math.PI / 2) / RAD });
+export const unproject = (x: number, y: number) => ({ lng: x / UNITS + 33, lat: (2 * Math.atan(Math.exp(((TOP - y) / UNITS) * RAD)) - Math.PI / 2) / RAD });
 /** How many metres one unit of the map is at this latitude. */
 const metres = (lat: number) => (111_320 * Math.cos(lat * RAD)) / UNITS;
 const limit = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 const WIDE = 4 / 3;
 
-/** The pin stays in the middle and the map moves under it. The circles are drawn to scale. */
-export function PickMap({ lat, lng, inner, outer, onMove }: { lat: number; lng: number; inner: number; outer: number; onMove: (lat: number, lng: number) => void }) {
-  const t = useWords(words), name = useName(), cities = useGet('/cities').data?.items, box = useRef<HTMLDivElement>(null), from = useRef<{ x: number; y: number } | null>(null);
-  const [span, setSpan] = useState(() => limit((outer * 5) / metres(lat), 4, 1100)); // width of the view in map units
+/** The pin stays in the middle and the map moves under it. A press moves the pin to that place. The circles, if any, are drawn to scale. `view` is the width at the start, in map units. */
+export function PickMap({ lat, lng, inner = 0, outer = 0, view, onMove }: { lat: number; lng: number; inner?: number; outer?: number; view?: number; onMove: (lat: number, lng: number) => void }) {
+  const t = useWords(words), name = useName(), cities = useGet('/cities').data?.items, box = useRef<HTMLDivElement>(null), from = useRef<{ x: number; y: number; moved: number } | null>(null);
+  const [span, setSpan] = useState(() => view ?? limit((outer * 5) / metres(lat), 4, 1100)); // width of the view in map units
   const [x, y] = project(lat, lng), h = span / WIDE;
   const zoom = (factor: number) => setSpan((s) => limit(s * factor, 1, 1100));
   const shift = (dx: number, dy: number) => { const p = unproject(x + dx, y + dy); onMove(limit(p.lat, 15, 33), limit(p.lng, 33, 57)); };
@@ -27,7 +27,13 @@ export function PickMap({ lat, lng, inner, outer, onMove }: { lat: number; lng: 
   const drag = (e: PointerEvent) => {
     if (!from.current) return;
     const k = span / box.current!.clientWidth, dx = e.clientX - from.current.x, dy = e.clientY - from.current.y;
-    from.current = { x: e.clientX, y: e.clientY }; shift(-dx * k, -dy * k);
+    const moved = from.current.moved + Math.abs(dx) + Math.abs(dy);
+    if (moved < 4) return; // a hand is never quite still
+    from.current = { x: e.clientX, y: e.clientY, moved }; shift(-dx * k, -dy * k);
+  };
+  const press = (e: PointerEvent) => {
+    const still = from.current && from.current.moved < 4, r = box.current!.getBoundingClientRect(), k = span / r.width; from.current = null;
+    if (still) shift((e.clientX - r.left - r.width / 2) * k, (e.clientY - r.top - r.height / 2) * k); /* design-ok: measured on the map */
   };
   const key = (e: KeyboardEvent) => {
     const step = span / 40, move = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<string, number[]>)[e.key];
@@ -38,7 +44,7 @@ export function PickMap({ lat, lng, inner, outer, onMove }: { lat: number; lng: 
   return (
     <div className="grid gap-2">
       <div className="relative" dir="ltr">
-        <div ref={box} role="application" tabIndex={0} aria-label={t('map')} onKeyDown={key} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); from.current = { x: e.clientX, y: e.clientY }; }} onPointerMove={drag} onPointerUp={() => { from.current = null; }} onPointerCancel={() => { from.current = null; }}
+        <div ref={box} role="application" tabIndex={0} aria-label={t('map')} onKeyDown={key} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); from.current = { x: e.clientX, y: e.clientY, moved: 0 }; }} onPointerMove={drag} onPointerUp={press} onPointerCancel={() => { from.current = null; }}
           className="relative aspect-4/3 w-full cursor-grab touch-none overflow-hidden rounded-control bg-map-sea select-none active:cursor-grabbing">
           <svg aria-hidden viewBox={`${x - span / 2} ${y - h / 2} ${span} ${h}`} className="absolute inset-0 size-full" fill="none" strokeLinejoin="round">
             <path d={MAP.others} className="fill-map-other stroke-map-border" vectorEffect="non-scaling-stroke" /><path d={MAP.far} className="fill-map-other" />
@@ -55,6 +61,6 @@ export function PickMap({ lat, lng, inner, outer, onMove }: { lat: number; lng: 
         </div>
         <div className="absolute end-2 top-2 grid gap-1"><IconButton icon="plus" label={t('zoom_in')} look="soft" onClick={() => zoom(1 / 1.5)} /><IconButton icon="minus" label={t('zoom_out')} look="soft" onClick={() => zoom(1.5)} /></div>
       </div>
-      <p className="text-small text-ink-faint">{t('circles')}</p>
+      {outer > 0 && <p className="text-small text-ink-faint">{t('circles')}</p>}
     </div>);
 }

@@ -2,7 +2,6 @@
 .sky { position: relative; height: 100dvh; min-height: 560px; overflow: hidden; }
 .sky .map { position: absolute; inset: 0; isolation: isolate; cursor: grab; touch-action: none; user-select: none; }
 .sky .map:active { cursor: grabbing; }
-.sky .halo { text-shadow: 0 0 3px var(--c-map-land), 0 0 3px var(--c-map-land), 0 0 4px var(--c-map-land); }
 .sky .truck { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; }
 .sky .truck i { position: absolute; inset: 9px; border-radius: 50%; box-sizing: border-box; box-shadow: var(--sh-glass); transition: scale var(--normal) var(--ease), background .4s; }
 .sky .truck:hover i, .sky .truck[data-on=true] i { scale: 1.2; }

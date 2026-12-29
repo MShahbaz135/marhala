@@ -29,13 +29,15 @@ export function Field({ label, name, hint, optional, hideLabel, className = '', 
   const id = useId(), t = useWords(words), problem = useContext(Problems)?.of(name ?? '');
   const about = [problem && `${id}-p`, hint && `${id}-h`].filter(Boolean).join(' ') || undefined;
   return (
-    <div className={`grid content-start gap-1.5 ${className}`}>
+    <div className={`grid min-w-0 grid-cols-1 content-start gap-1.5 ${className}`}>
       <label htmlFor={id} className={hideLabel ? 'sr-only' : 'text-small text-ink-soft'}>{label}{optional && <span className="text-ink-faint"> ({t('optional')})</span>}</label>
       {children({ id, 'aria-describedby': about, 'aria-invalid': problem ? true : undefined })}
-      {problem && <p id={`${id}-p`} className="text-small text-danger">{problem}</p>}
+      {problem && <p id={`${id}-p`} data-problem className="text-small text-danger">{problem}</p>}
       {hint && <p id={`${id}-h`} className="text-small text-ink-faint">{hint}</p>}
     </div>);
 }
+/** A problem that belongs to a whole part and not to one field, such as `items`. */
+export function PartProblem({ name }: { name: string }) { const problem = useContext(Problems)?.of(name); return problem ? <p role="alert" data-problem className="flex items-start gap-2 text-danger"><Icon name="warning" className="mt-0.5" />{problem}</p> : null; }
 const box = 'w-full min-w-0 rounded-control bg-control px-4 text-body text-ink outline-offset-0 transition-colors hover:bg-control-press focus:bg-sheet aria-invalid:bg-danger-soft disabled:opacity-60';
 type Control<T extends 'input' | 'select' | 'textarea'> = FieldProps & Omit<ComponentProps<T>, 'name'>;
 /** `ltr` is for phones, codes, emails and numbers. */
@@ -73,6 +75,19 @@ export function SelectField({ label, name, hint, optional, hideLabel, className,
       <select {...p} {...rest} className={`${box} h-12 appearance-none pe-11`}>{(empty !== undefined || rest.value === '' || rest.value === undefined) && <option value="">{empty ?? t('choose')}</option>}{options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}</select>
       <Icon name="down" size={16} className="pointer-events-none absolute inset-y-0 end-4 my-auto text-ink-soft" />
     </span>)}</Field>;
+}
+/** One choice out of a few words that are all in sight. The chosen one is an ink pill. */
+export function Pills<T extends string>({ label, name, hideLabel, value, options, onChange }: { label: string; name: string; hideLabel?: boolean; value: T | ''; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+  const id = useId(), problem = useContext(Problems)?.of(name);
+  return (
+    <fieldset className="min-w-0" aria-describedby={problem ? `${id}-p` : undefined}>
+      <legend className={hideLabel ? 'sr-only' : 'mb-1.5 text-small text-ink-soft'}>{label}</legend>
+      <div className="flex flex-wrap gap-2">{options.map(([v, text]) => (
+        <label key={v} className={`relative grid h-11 cursor-pointer place-items-center rounded-pill px-4 transition-colors has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${v === value ? 'bg-ink text-on-ink' : problem ? 'bg-danger-soft' : 'bg-control hover:bg-control-press'}`}>
+          <input type="radio" name={id} value={v} checked={v === value} onChange={() => onChange(v)} className="absolute inset-0 size-full cursor-pointer appearance-none rounded-pill opacity-0" />{text}
+        </label>))}</div>
+      {problem && <p id={`${id}-p`} data-problem className="mt-1.5 text-small text-danger">{problem}</p>}
+    </fieldset>);
 }
 const TICK = 'peer absolute inset-0 appearance-none rounded-small border-2 border-line-strong bg-sheet checked:border-accent checked:bg-accent';
 /** A tick without a visible text, for a table where the row and the column already say it. `label` is for screen readers. */

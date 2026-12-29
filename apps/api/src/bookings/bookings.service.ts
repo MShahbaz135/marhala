@@ -1,17 +1,20 @@
 import { Injectable } from '@nestjs/common';
+import { nearestCity, splitAddress } from '@freight/map-data';
 import { and, eq, ilike, inArray, isNull, or, sql, SQL } from 'drizzle-orm';
 import { type Actor, isStaff } from '../common/access';
 import { AppError } from '../common/errors';
 import { bookingNo, packageCode } from '../common/numbers';
 import { Database, Db, Tx } from '../db';
 import { contains } from '../companies/companies';
-import { bookingCarriers, bookingGroups, bookingItems, bookings, bookingStops, bookingVisibility, carrierGroups, companies, drivers, locations, offers, orderEvents, orders, orderStops, packages, products, vehicles } from '../db/schema';
+import { bookingCarriers, bookingGroups, bookingItems, bookings, bookingStops, bookingVisibility, carrierGroups, cities, companies, drivers, locations, offers, orderEvents, orders, orderStops, packages, products, vehicles } from '../db/schema';
 import { logActivity } from '../notifications/messenger';
 import { notify } from '../notifications/notify';
 import { canAccept, canSee } from './visibility';
 import { PricingService } from '../pricing/pricing.service';
+import { readSettings } from '../settings/settings';
 
-export type NewStop = { kind: 'pickup' | 'delivery'; locationId: string; receiverName?: string; receiverPhone?: string };
+/** A saved place (`locationId`, used by the file import), or any address with its point on the map. */
+export type NewStop = { kind: 'pickup' | 'delivery'; locationId?: string; address?: string; lat?: number; lng?: number; receiverName?: string; receiverPhone?: string };
 export type NewBooking = {
   stops: NewStop[];
   vehicleType: (typeof bookings.$inferInsert)['vehicleType']; vehicleCount: number;
@@ -38,6 +41,7 @@ export class BookingsService {
   async createIn(tx: Tx, actor: Actor, input: NewBooking) {
     const shipperId = actor.companyId!;
     const pickupAt = new Date(input.pickupAt), closesAt = new Date(input.closesAt);
+    if (pickupAt <= new Date()) wrong('pickupAt', 'This time has passed');
     if (closesAt <= new Date()) wrong('closesAt', 'This time has passed');
     if (closesAt > pickupAt) wrong('closesAt', 'The booking must close before pickup');
     const deliverBy = input.deliverBy ? new Date(input.deliverBy) : null;
@@ -175,6 +179,20 @@ export class BookingsService {
       q.vehicleType && eq(bookings.vehicleType, q.vehicleType), city('pickup', q.fromCityId), city('delivery', q.toCityId)), q.limit + 1);
   }
 
+  /** Addresses this shipper has used in a booking before, the newest first. Every typed word must be in the address, in any order. */
+  async usedAddresses(shipperId: string, search: string) {
+    const words = search.split(/[\s,،]+/).filter(Boolean).slice(0, 8);
+    if (!words.length) return [];
+    const { rows } = await this.db.q.execute<{ name: string; address: string; lat: number; lng: number; receiverName: string | null; receiverPhone: string | null }>(sql`
+      select name, address, lat, lng, receiver_name as "receiverName", receiver_phone as "receiverPhone" from (
+        select distinct on (lower(s.name), lower(s.address)) s.name, s.address, s.lat, s.lng, s.receiver_name, s.receiver_phone, b.number
+        from booking_stops s join bookings b on b.id = s.booking_id
+        where b.shipper_id = ${shipperId} and ${sql.join(words.map((w) => sql`s.name || ' ' || s.address ilike ${contains(w)}`), sql` and `)}
+        order by lower(s.name), lower(s.address), b.number desc, s.seq desc) used
+      order by number desc limit 8`);
+    return rows;
+  }
+
   // ----- helpers -----
   private async rows(where: SQL | undefined, limit: number, offset = 0) {
     const list = await this.db.q.select().from(bookings).where(where).orderBy(sql`${bookings.number} desc`).limit(limit).offset(offset);
@@ -196,22 +214,32 @@ export class BookingsService {
     return sql`(${bookings.carrierId} = ${actor.companyId} or ${canAccept(actor.companyId!)})`;
   }
 
-  /** Copies the saved places into the booking, so a later change of a place does not change this booking. */
+  /** Copies the places and addresses into the booking, so a later change of a place does not change this booking. */
   private async readStops(tx: Tx, shipperId: string, list: NewStop[]) {
     if (list[0]?.kind !== 'pickup' || list.at(-1)?.kind !== 'delivery') wrong('stops', 'Start with a pickup and end with a delivery');
-    const twice = list.findIndex((s, n) => n > 0 && s.locationId === list[n - 1]!.locationId);
-    if (twice > 0) wrong(`stops.${twice}.locationId`, 'This is the same place as the stop before it');
-    const places = await tx.select().from(locations).where(and(eq(locations.companyId, shipperId), eq(locations.isActive, true), inArray(locations.id, list.map((s) => s.locationId))));
-    return list.map((s, n) => {
-      const l = places.find((p) => p.id === s.locationId);
-      if (!l) throw new AppError('not_found', { field: `stops.${n}.locationId` });
-      const receiverName = s.receiverName ?? l.contactName, receiverPhone = s.receiverPhone ?? l.contactPhone;
-      if (s.kind === 'delivery' && !(receiverName && receiverPhone)) wrong(`stops.${n}.receiverName`, 'Who receives the goods here?');
-      return {
-        seq: n + 1, kind: s.kind, locationId: l.id, name: l.name, address: l.address, cityId: l.cityId, lat: l.lat, lng: l.lng,
-        innerRadiusM: l.innerRadiusM, outerRadiusM: l.outerRadiusM, polygon: l.polygon, receiverName, receiverPhone,
-      };
+    const places = await tx.select().from(locations).where(and(eq(locations.companyId, shipperId), eq(locations.isActive, true),
+      or(inArray(locations.id, list.flatMap((s) => s.locationId ?? [])), inArray(locations.lat, list.flatMap((s) => s.lat ?? [])))));
+    const allCities = await tx.select().from(cities), { innerRadiusM: inner, outerRadiusM: outer } = await readSettings(tx);
+    const stops = list.map((s, n) => {
+      const own = { seq: n + 1, kind: s.kind, receiverName: s.receiverName ?? null, receiverPhone: s.receiverPhone ?? null };
+      if (s.locationId) {
+        const l = places.find((p) => p.id === s.locationId);
+        if (!l) throw new AppError('not_found', { field: `stops.${n}.locationId` });
+        return { ...own, locationId: l.id, name: l.name, address: l.address, cityId: l.cityId, lat: l.lat, lng: l.lng, innerRadiusM: l.innerRadiusM, outerRadiusM: l.outerRadiusM, polygon: l.polygon,
+          receiverName: s.receiverName ?? l.contactName, receiverPhone: s.receiverPhone ?? l.contactPhone };
+      }
+      if (!s.address) wrong(`stops.${n}.address`, 'Write an address or choose it on the map');
+      if (s.lat === undefined || s.lng === undefined) wrong(`stops.${n}.address`, 'Choose the point on the map');
+      // A saved place on exactly this point keeps its own circles.
+      const at = { lat: s.lat, lng: s.lng }, city = nearestCity(allCities, at)!, { innerRadiusM, outerRadiusM, polygon } = places.find((p) => p.lat === at.lat && p.lng === at.lng) ?? { innerRadiusM: inner, outerRadiusM: outer, polygon: null };
+      return { ...own, ...at, ...splitAddress(s.address, city), locationId: null, cityId: city.id, innerRadiusM, outerRadiusM, polygon };
     });
+    stops.forEach((s, n) => {
+      const before = stops[n - 1], field = s.locationId ? 'locationId' : 'address';
+      if (before && (s.locationId && before.locationId ? s.locationId === before.locationId : s.lat === before.lat && s.lng === before.lng)) wrong(`stops.${n}.${field}`, 'This is the same place as the stop before it');
+      if (s.kind === 'delivery' && !(s.receiverName && s.receiverPhone)) wrong(`stops.${n}.${s.receiverName ? 'receiverPhone' : 'receiverName'}`, 'Who receives the goods here?');
+    });
+    return stops;
   }
 
   private async readItems(tx: Tx | Database, shipperId: string, input: NewBooking) {
