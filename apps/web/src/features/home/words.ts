@@ -2,6 +2,7 @@ import { both } from '@/lib/i18n';
 
 export const words = both({
   en: {
+    staff_home: 'Welcome, {name}', staff_home_text: 'Choose a part of the platform in the menu. A staff admin decides which parts you see.',
     hello_1: 'Good morning, {name}', hello_2: 'Good afternoon, {name}', hello_3: 'Good evening, {name}', new_booking: 'New booking', find_work: 'Find work', check_companies: 'Check companies',
     period: 'Period', days: '7 days', weeks: '8 weeks', months: '12 months', week_of: 'Week of {date}', more: '{n} more than before', less: '{n} less than before', same: 'Same as before', see_all: 'See all', today: '{n} close today', later: '{n} later',
     need_price: '{n|booking waits|bookings wait} for a price', need_driver: '{n|order needs|orders need} a driver', need_papers: '{n|paper expires|papers expire} soon', needs: 'What needs you now',
@@ -12,6 +13,7 @@ export const words = both({
     pending_title: 'Our team checks your company', pending: 'You can use everything after the approval. Add your documents now, so it goes faster.', rejected_title: 'Your company is not approved yet', rejected: 'Reason: {reason}. Change your details or add documents, and we check again.', documents: 'Add documents', driver: 'Drivers use the phone app',
   },
   ar: {
+    staff_home: 'مرحبا {name}', staff_home_text: 'اختر قسما من القائمة. مدير الفريق يحدد الأقسام التي تراها.',
     hello_1: 'صباح الخير، {name}', hello_2: 'مساء الخير، {name}', hello_3: 'مساء الخير، {name}', new_booking: 'حجز جديد', find_work: 'ابحث عن عمل', check_companies: 'راجع الشركات',
     period: 'الفترة', days: '7 أيام', weeks: '8 أسابيع', months: '12 شهرا', week_of: 'أسبوع {date}', more: 'أكثر من السابق بـ {n}', less: 'أقل من السابق بـ {n}', same: 'مثل السابق', see_all: 'عرض الكل', today: 'تغلق اليوم: {n}', later: 'لاحقا: {n}',
     need_price: '{n|حجز واحد|حجزان|حجوزات|حجزا|حجز} بانتظار السعر', need_driver: '{n|طلب واحد|طلبان|طلبات|طلبا|طلب} بدون سائق', need_papers: '{n|مستند واحد|مستندان|مستندات|مستندا|مستند} قرب الانتهاء', needs: 'ما يحتاج إليك الآن',

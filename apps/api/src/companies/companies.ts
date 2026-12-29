@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { and, desc, eq, ilike, inArray, isNull, notInArray, or, sql, SQL } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
-import type { Actor } from '../common/access';
+import { type Actor, isStaff } from '../common/access';
 import { AppError } from '../common/errors';
 import { hashPassword } from '../auth/tokens';
 import { Db, Tx } from '../db';
@@ -45,7 +45,7 @@ export class CompaniesService {
   }
 
   async get(actor: Actor, id: string) {
-    if (actor.group !== 'staff') this.mustBeOwn(actor, id);
+    this.mustBeOwn(actor, id);
     const [company] = await this.db.q.select().from(companies).where(eq(companies.id, id));
     if (!company) throw new AppError('not_found');
     const documents = await this.db.q.select().from(companyDocuments).where(eq(companyDocuments.companyId, id)).orderBy(...newest(companyDocuments));
@@ -58,9 +58,10 @@ export class CompaniesService {
       const company = await this.lock(tx, id);
       if (!Object.values(edit).some((v) => v !== undefined)) return company;
       if (edit.cityId) await mustCity(tx, edit.cityId);
-      if (edit.crNumber && edit.crNumber !== company.crNumber && company.status === 'approved') throw new AppError('validation', [{ field: 'crNumber', problem: 'Only our team can change this after the approval' }]);
-      const [saved] = await tx.update(companies).set({ ...edit, ...(company.status === 'rejected' && { status: 'pending' as const }) }).where(eq(companies.id, id)).returning();
-      if (company.status === 'rejected') await notify(tx, { staff: true }, { type: 'company_waiting', entity: 'company', entityId: id, data: { nameEn: saved!.nameEn, nameAr: saved!.nameAr } });
+      if (edit.crNumber && edit.crNumber !== company.crNumber && company.status === 'approved' && !isStaff(actor)) throw new AppError('validation', [{ field: 'crNumber', problem: 'Only our team can change this after the approval' }]);
+      const [saved] = await tx.update(companies).set({ ...edit, ...(company.status === 'rejected' && !isStaff(actor) && { status: 'pending' as const }) }).where(eq(companies.id, id)).returning();
+      if (isStaff(actor)) await logActivity(tx, actor.id, 'company_changed', 'company', id, { fields: Object.keys(edit) });
+      else if (company.status === 'rejected') await notify(tx, { staff: 'companies:write' }, { type: 'company_waiting', entity: 'company', entityId: id, data: { nameEn: saved!.nameEn, nameAr: saved!.nameAr } });
       return saved!;
     });
   }
@@ -91,15 +92,20 @@ export class CompaniesService {
     this.mustBeOwn(actor, id);
     return this.db.tx(async (tx) => {
       await this.files.mustOwn(tx, actor, [input.fileId], false);
+      if (isStaff(actor)) await this.lock(tx, id);
       const [saved] = await tx.insert(companyDocuments).values({ ...input, companyId: id }).returning();
+      if (isStaff(actor)) await logActivity(tx, actor.id, 'company_paper_added', 'company', id, { kind: input.kind });
       return saved!;
     });
   }
 
   async removeDocument(actor: Actor, id: string, documentId: string) {
     this.mustBeOwn(actor, id);
-    const gone = await this.db.q.delete(companyDocuments).where(and(eq(companyDocuments.id, documentId), eq(companyDocuments.companyId, id))).returning({ id: companyDocuments.id });
-    if (!gone.length) throw new AppError('not_found');
+    await this.db.tx(async (tx) => {
+      const [gone] = await tx.delete(companyDocuments).where(and(eq(companyDocuments.id, documentId), eq(companyDocuments.companyId, id))).returning();
+      if (!gone) throw new AppError('not_found');
+      if (isStaff(actor)) await logActivity(tx, actor.id, 'company_paper_removed', 'company', id, { kind: gone.kind });
+    });
   }
 
   // ----- members (drivers are managed by the fleet service) -----
@@ -110,8 +116,13 @@ export class CompaniesService {
 
   async addMember(actor: Actor, id: string, { password, role, ...person }: NewMember) {
     this.mustBeOwn(actor, id);
-    const [user] = await this.db.q.insert(users).values({ ...person, companyId: id, role: this.roleFor(actor, role), passwordHash: await hashPassword(password) }).returning();
-    return user!;
+    const passwordHash = await hashPassword(password);
+    return this.db.tx(async (tx) => {
+      const { kind } = await this.lock(tx, id);
+      const [user] = await tx.insert(users).values({ ...person, companyId: id, role: `${kind}_${role}`, passwordHash }).returning();
+      if (isStaff(actor)) await logActivity(tx, actor.id, 'person_added', 'user', user!.id, { role: user!.role });
+      return user!;
+    });
   }
 
   async updateMember(actor: Actor, id: string, userId: string, edit: { isActive?: boolean; role?: 'admin' | 'member' }) {
@@ -121,12 +132,22 @@ export class CompaniesService {
       const [user] = await tx.select().from(users).where(and(eq(users.id, userId), eq(users.companyId, id), notInArray(users.role, ['driver']))).for('update');
       if (!user) throw new AppError('not_found');
       if (edit.isActive === undefined && !edit.role) return user;
-      if (edit.isActive && user.blockedByStaff) throw new AppError('blocked_by_staff');
-      const [saved] = await tx.update(users).set({ isActive: edit.isActive, role: edit.role && this.roleFor(actor, edit.role) }).where(eq(users.id, userId)).returning();
+      if (edit.isActive && user.blockedByStaff && !isStaff(actor)) throw new AppError('blocked_by_staff');
+      const { kind } = await this.lock(tx, id), byStaff = isStaff(actor);
+      const [saved] = await tx.update(users).set({ isActive: edit.isActive, role: edit.role && `${kind}_${edit.role}`, ...(byStaff && edit.isActive !== undefined && { blockedByStaff: !edit.isActive }) }).where(eq(users.id, userId)).returning();
+      if (byStaff && user.isActive !== saved!.isActive) await logActivity(tx, actor.id, saved!.isActive ? 'user_unblocked' : 'user_blocked', 'user', userId);
+      if (byStaff && user.role !== saved!.role) await logActivity(tx, actor.id, 'person_changed', 'user', userId, { role: { from: user.role, to: saved!.role } });
       // Closed for good, so that unblocking later does not bring an old session back.
       if (edit.isActive === false) await tx.update(sessions).set({ revokedAt: sql`now()` }).where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)));
       return saved!;
     });
+  }
+
+  /** Approved companies by name, for staff who work for one of them. */
+  choices(q: Page & { kind?: Company['kind']; id?: string }) {
+    return this.db.q.select().from(companies)
+      .where(and(eq(companies.status, 'approved'), q.id ? eq(companies.id, q.id) : undefined, q.kind && eq(companies.kind, q.kind), searchIn(q.search, companies.nameEn, companies.nameAr, companies.crNumber), olderThan(companies, q.cursor)))
+      .orderBy(...newest(companies)).limit(q.limit + 1);
   }
 
   // ----- carriers a shipper can choose -----
@@ -154,8 +175,8 @@ export class CompaniesService {
 
   // ----- helpers -----
   private isApprovedCarrier() { return and(eq(companies.kind, 'carrier'), eq(companies.status, 'approved')); }
-  private roleFor(actor: Actor, role: 'admin' | 'member') { return `${actor.group as 'shipper' | 'carrier'}_${role}` as const; }
-  private mustBeOwn(actor: Actor, id: string) { if (actor.companyId !== id) throw new AppError('not_found'); }
+  /** Staff work with every company. What they may do there is decided by the route. */
+  private mustBeOwn(actor: Actor, id: string) { if (!isStaff(actor) && actor.companyId !== id) throw new AppError('not_found'); }
   private async lock(tx: Tx, id: string) {
     const [company] = await tx.select().from(companies).where(eq(companies.id, id)).for('update');
     if (!company) throw new AppError('not_found');

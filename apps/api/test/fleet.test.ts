@@ -50,7 +50,7 @@ describe('drivers', () => {
   it('refuses wrong values and wrong callers', async () => {
     for (const bad of [{ nationalId: '3000000000' }, { nationalId: '100000000' }, { licenseExpiresOn: day(-1) }, { password: 'short' }, { phone: '12' }]) await carrier.api('post', '/drivers', driver(3, bad), 400);
     await shipper.api('post', '/drivers', driver(3), 403);
-    await staff.api('post', '/drivers', driver(3), 403);
+    await staff.api('post', '/drivers', driver(3), 400); // staff must say for which carrier: test/access.test.ts
     await shipper.api('get', '/drivers', undefined, 403);
     await w.guest('get', '/drivers', undefined, 401);
     const waiting = await w.company('carrier', 'pending');
@@ -84,7 +84,7 @@ describe('drivers', () => {
     expect(user!.fullName).toBe('New Name');
     expect((await carrier.api('patch', path, {})).body.fullName).toBe('New Name');
     await carrier.api('patch', path, { licenseExpiresOn: day(-1) }, 400);
-    await staff.api('patch', path, { isActive: false }, 403);
+    await staff.api('patch', path, { isActive: false }, 400);
     await w.guest('patch', path, { isActive: false }, 401);
   });
 
@@ -104,7 +104,7 @@ describe('drivers', () => {
     expect((await m.carrier.api('patch', `/vehicles/${m.truck.id}`, { isActive: false }, 409)).body.code).toBe('not_available');
     await m.carrier.api('patch', `/drivers/${m.man.driver.id}`, { licenseNumber: 'still editable' });
     await m.shipper.api('get', '/drivers/available', undefined, 403);
-    await staff.api('get', '/drivers/available', undefined, 403);
+    await staff.api('get', '/drivers/available', undefined, 400);
     await w.guest('get', '/drivers/available', undefined, 401);
   });
 });
@@ -123,7 +123,7 @@ describe('vehicles', () => {
     await carrier.api('patch', `/vehicles/${body.id}`, { plate: 'min 1' }, 409);
   });
 
-  it('keeps fleets apart and lets staff only read', async () => {
+  it('keeps fleets apart, and staff change one only for its carrier', async () => {
     const mine = await w.company('carrier');
     const ids: string[] = [];
     for (const n of [1, 2, 3, 4, 5]) ids.push((await mine.api('post', '/vehicles', truck(`أ ب ${n}`), 201)).body.id);
@@ -134,8 +134,9 @@ describe('vehicles', () => {
     expect((await staff.api('get', `/vehicles/${ids[0]}`)).body.id).toBe(ids[0]);
     await other.api('get', `/vehicles/${ids[0]}`, undefined, 404);
     await other.api('patch', `/vehicles/${ids[0]}`, { isActive: false }, 404);
-    await staff.api('post', '/vehicles', truck('STAFF 1'), 403);
-    await staff.api('patch', `/vehicles/${ids[0]}`, { isActive: false }, 403);
+    await staff.api('post', '/vehicles', truck('STAFF 1'), 400);
+    await staff.api('patch', `/vehicles/${ids[0]}`, { isActive: false }, 400);
+    expect((await staff.api('patch', `/vehicles/${ids[0]}?companyId=${mine.company.id}`, { isActive: false })).body.isActive).toBe(false);
     await shipper.api('get', '/vehicles', undefined, 403);
     await w.guest('get', '/vehicles', undefined, 401);
     await w.guest('post', '/vehicles', truck('NONE 1'), 401);

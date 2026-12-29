@@ -43,7 +43,7 @@ it('the activity log and the messages are for admins, newest first, page by page
   expect((await admin.api('get', `/admin/outbox?recipient=${encodeURIComponent(admin.user.phone)}`)).body.items[0].template).toBe('login_code');
   const agent = await w.staff('staff_agent');
   await agent.api('get', '/admin/activity-log');
-  await w.db.q.update(t.users).set({ permissions: ['pricing'] }).where(eq(t.users.id, agent.user.id));
+  await w.db.q.update(t.users).set({ permissions: ['pricing:write'] }).where(eq(t.users.id, agent.user.id));
   await agent.api('get', '/admin/activity-log', undefined, 403); // the permission is taken away at once
 });
 it('messages use the brand name from the brand folder', async () => {

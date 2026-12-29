@@ -1,10 +1,11 @@
 'use client';
 import { useState } from 'react';
 import { api, type Item } from '@/lib/api';
-import { refresh, useAction, useCalm, useGet, useList, useName, useWords } from '@/lib/app';
+import { refresh, useAction, useCalm, useGet, useList, useName, useRights, useWords } from '@/lib/app';
 import { common } from '@/lib/words';
 import { Button, Confirm, Empty, Form, Page, Panel, Phone, Search, SelectField, Table, TextField, toast } from '@/ui';
 import { CsvImport } from '@/ui-parts/csv-import';
+import { ForCompany, useWork, WorkingFor } from '@/ui-parts/for-company';
 import { toNumber } from '@/ui-parts/number';
 import { PickMap } from './pick-map';
 import { words } from './words';
@@ -13,15 +14,17 @@ type Place = Item<'/locations'>;
 const HEADER = ['name', 'address', 'city', 'lat', 'lng', 'contactName', 'contactPhone'];
 const EXAMPLE = ['Second warehouse', 'Second Industrial City', 'Riyadh', '24.5700', '46.8600', 'Sami', '0555000111'];
 
-export function Places() {
-  const t = useWords(words), c = useWords(common), name = useName(), cities = useGet('/cities').data?.items ?? [];
+export function Places() { const t = useWords(words); return <ForCompany kind="shipper" title={t('title')}><PlaceList /></ForCompany>; }
+function PlaceList() {
+  const work = useWork(), rights = useRights('places'), t = useWords(words), c = useWords(common), name = useName(), cities = useGet('/cities').data?.items ?? [];
   const [q, setQ] = useState(''), [cityId, setCity] = useState(''), search = useCalm(q), [open, setOpen] = useState<Place | 'new' | 'import' | null>(null), [removing, setRemoving] = useState<Place | null>(null);
-  const list = useList('/locations', { search, cityId });
-  const add = <Button look="main" icon="plus" onClick={() => setOpen('new')}>{t('add')}</Button>;
+  const list = useList('/locations', { ...work, search, cityId });
+  const add = rights.write && <Button look="main" icon="plus" onClick={() => setOpen('new')}>{t('add')}</Button>;
   return (
-    <Page title={t('title')} actions={<><Button icon="upload" onClick={() => setOpen('import')}>{t('import')}</Button>{add}</>}
+    <Page title={t('title')} actions={rights.write && <><Button icon="upload" onClick={() => setOpen('import')}>{t('import')}</Button>{add}</>}
       tools={<><Search label={t('search')} value={q} onChange={setQ} className="w-full tab:w-80" /><SelectField label={c('city')} hideLabel className="w-full tab:w-60" value={cityId} onChange={(e) => setCity(e.target.value)} empty={t('all_cities')} options={cities.map((x) => [x.id, name(x)])} /></>}>
-      <Table label={t('title')} list={list} rowKey={(p) => p.id} onOpen={setOpen} empty={search || cityId ? t('empty_search') : <Empty icon="place" title={t('empty')} action={<Button icon="plus" onClick={() => setOpen('new')}>{t('add')}</Button>} />} columns={[
+      <WorkingFor kind="shipper" />
+      <Table label={t('title')} list={list} rowKey={(p) => p.id} onOpen={rights.write || rights.remove ? setOpen : undefined} empty={search || cityId ? t('empty_search') : <Empty icon="place" title={t('empty')} action={rights.write && <Button icon="plus" onClick={() => setOpen('new')}>{t('add')}</Button>} />} columns={[
         { title: c('name'), main: true, cell: (p) => <bdi>{p.name}</bdi> },
         { title: c('city'), cell: (p) => name(cities.find((x) => x.id === p.cityId)) },
         { title: c('address'), wide: true, cell: (p) => <bdi className="text-ink-soft">{p.address}</bdi> },
@@ -31,12 +34,12 @@ export function Places() {
         {open === 'import' ? <CsvImport path="/locations/import" header={HEADER} example={EXAMPLE} file="places-example.csv" onDone={() => refresh('/locations')} />
           : open && <PlaceForm place={open === 'new' ? null : open} onSaved={() => setOpen(null)} onRemove={setRemoving} />}
       </Panel>
-      <Confirm title={t('remove_title')} open={!!removing} onClose={() => setRemoving(null)} action={c('remove')} danger onConfirm={async () => { await api.del('/locations/{id}', { id: removing!.id }); await refresh('/locations'); setOpen(null); toast(t('removed')); }}>{t('remove_text')}</Confirm>
+      <Confirm title={t('remove_title')} open={!!removing} onClose={() => setRemoving(null)} action={c('remove')} danger onConfirm={async () => { await api.del('/locations/{id}', { id: removing!.id, ...work }); await refresh('/locations'); setOpen(null); toast(t('removed')); }}>{t('remove_text')}</Confirm>
     </Page>);
 }
 
 function PlaceForm({ place, onSaved, onRemove }: { place: Place | null; onSaved: () => void; onRemove: (p: Place) => void }) {
-  const t = useWords(words), c = useWords(common), name = useName(), cities = useGet('/cities').data?.items ?? [];
+  const work = useWork(), rights = useRights('places'), t = useWords(words), c = useWords(common), name = useName(), cities = useGet('/cities').data?.items ?? [];
   const [v, set] = useState(() => ({
     name: place?.name ?? '', address: place?.address ?? '', cityId: String(place?.cityId ?? ''), contactName: place?.contactName ?? '', contactPhone: place?.contactPhone ?? '',
     lat: String(place?.lat ?? ''), lng: String(place?.lng ?? ''), innerRadiusM: String(place?.innerRadiusM ?? ''), outerRadiusM: String(place?.outerRadiusM ?? ''),
@@ -46,7 +49,7 @@ function PlaceForm({ place, onSaved, onRemove }: { place: Place | null; onSaved:
   const save = useAction(async () => {
     const radius = (s: string) => s.trim() ? toNumber(s) : undefined;
     const body = { name: v.name, address: v.address, cityId: Number(v.cityId), lat: toNumber(v.lat), lng: toNumber(v.lng), innerRadiusM: radius(v.innerRadiusM), outerRadiusM: radius(v.outerRadiusM), contactName: v.contactName.trim() || null, contactPhone: v.contactPhone.trim() || null };
-    if (place) await api.patch('/locations/{id}', body, { id: place.id }); else await api.post('/locations', body);
+    if (place) await api.patch('/locations/{id}', body, { id: place.id, ...work }); else await api.post('/locations', body, work);
     await refresh('/locations'); toast(t('saved')); onSaved();
   });
   const lat = toNumber(v.lat), lng = toNumber(v.lng), usable = v.lat !== '' && v.lng !== '' && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) < 80;
@@ -65,7 +68,7 @@ function PlaceForm({ place, onSaved, onRemove }: { place: Place | null; onSaved:
       {!place && <p className="-mt-3 text-small text-ink-faint">{t('radius_hint')}</p>}
       <TextField label={t('contact')} {...field('contactName')} optional />
       <TextField label={t('contact_phone')} {...field('contactPhone')} optional ltr type="tel" />
-      <Button type="submit" look="main" busy={save.busy}>{t('save')}</Button>
-      {place && <Button look="danger" icon="trash" onClick={() => onRemove(place)}>{t('remove')}</Button>}
+      {rights.write && <Button type="submit" look="main" busy={save.busy}>{t('save')}</Button>}
+      {place && rights.remove && <Button look="danger" icon="trash" onClick={() => onRemove(place)}>{t('remove')}</Button>}
     </Form>);
 }

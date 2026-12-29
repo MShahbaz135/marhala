@@ -16,7 +16,7 @@ type Pair = { fromCityId: string; toCityId: string; amount: string };
 
 export function Pricing() {
   const t = useWords(words), [tab, setTab] = useState('rates'), [pair, setPair] = useState<Pair | null>(null), me = useMe().data;
-  const maySet = !!me && can(me, 'pricing');
+  const maySet = !!me && can(me, 'pricing:write');
   return (
     <Page title={t('title')} actions={maySet && tab === 'rates' && <Button look="main" icon="plus" onClick={() => setPair({ fromCityId: '', toCityId: '', amount: '' })}>{t('set')}</Button>}
       tools={<Tabs label={t('title')} value={tab} onChange={setTab} options={[['rates', t('rates')], ['rules', t('rules')]]} />}>

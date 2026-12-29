@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { and, eq, sql } from 'drizzle-orm';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { Actor, Allow, CARRIER, Me, STAFF } from '../common/access';
+import { Actor, Allow, CARRIER, Me, Needs, OnBehalf, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
 import { IdParam, isoDate, OkDto, time, uuid } from '../common/dto';
 import { AppError } from '../common/errors';
@@ -91,27 +91,27 @@ const view = (d: typeof fleetDocuments.$inferSelect) => ({ id: d.id, kind: d.kin
 export class FleetDocumentsController {
   constructor(private documents: FleetDocumentsService) {}
 
-  @Get('drivers/:id/documents') @Allow(...CARRIER, ...STAFF)
+  @Get('drivers/:id/documents') @Allow(...CARRIER, ...STAFF) @Needs('fleet:read') @OnBehalf('carrier', { optional: true })
   @Doc({ summary: 'Documents of a driver', returns: FleetDocumentListDto, errors: ['not_found', 'company_not_approved'] })
   async driverList(@Me() me: Actor, @Param() { id }: IdParam) { return { items: (await this.documents.list(me, { type: 'driver', id })).map(view) }; }
 
-  @Post('drivers/:id/documents') @Allow(...CARRIER)
+  @Post('drivers/:id/documents') @Allow(...CARRIER, ...STAFF) @Needs('fleet:write') @OnBehalf('carrier', { log: ['driver_paper_added', 'driver'] })
   @Doc({ summary: 'Add a driver document', details: 'Upload the file first with `POST /v1/files`.', returns: FleetDocumentDto, status: 201, errors: ['validation', 'not_found', 'company_not_approved'] })
   async addToDriver(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: NewFleetDocumentDto) { return view(await this.documents.add(me, { type: 'driver', id }, b)); }
 
-  @Get('vehicles/:id/documents') @Allow(...CARRIER, ...STAFF)
+  @Get('vehicles/:id/documents') @Allow(...CARRIER, ...STAFF) @Needs('fleet:read') @OnBehalf('carrier', { optional: true })
   @Doc({ summary: 'Documents of a vehicle', returns: FleetDocumentListDto, errors: ['not_found', 'company_not_approved'] })
   async vehicleList(@Me() me: Actor, @Param() { id }: IdParam) { return { items: (await this.documents.list(me, { type: 'vehicle', id })).map(view) }; }
 
-  @Post('vehicles/:id/documents') @Allow(...CARRIER)
+  @Post('vehicles/:id/documents') @Allow(...CARRIER, ...STAFF) @Needs('fleet:write') @OnBehalf('carrier', { log: ['vehicle_paper_added', 'vehicle'] })
   @Doc({ summary: 'Add a vehicle document', details: 'Upload the file first with `POST /v1/files`.', returns: FleetDocumentDto, status: 201, errors: ['validation', 'not_found', 'company_not_approved'] })
   async addToVehicle(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: NewFleetDocumentDto) { return view(await this.documents.add(me, { type: 'vehicle', id }, b)); }
 
-  @Delete('fleet-documents/:id') @Allow(...CARRIER)
+  @Delete('fleet-documents/:id') @Allow(...CARRIER, ...STAFF) @Needs('fleet:delete') @OnBehalf('carrier', { log: ['fleet_paper_removed', 'company'] })
   @Doc({ summary: 'Remove a driver or vehicle document', returns: OkDto, errors: ['not_found', 'company_not_approved'] })
   async remove(@Me() me: Actor, @Param() { id }: IdParam) { await this.documents.remove(me, id); return { ok: true }; }
 
-  @Get('documents/expiring') @Allow(...CARRIER, ...STAFF)
+  @Get('documents/expiring') @Allow(...CARRIER, ...STAFF) @Needs('fleet:read') @OnBehalf('carrier', { optional: true })
   @Doc({ summary: 'Expired and soon expiring documents', details: 'Carriers see their own, staff everything. Oldest first.', returns: ExpiringDto, errors: ['company_not_approved'] })
   async expiring(@Me() me: Actor) { return { items: await this.documents.expiring(me) }; }
 }

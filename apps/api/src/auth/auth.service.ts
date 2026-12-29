@@ -23,15 +23,17 @@ const decoy = hashPassword('nobody-uses-this-password');
 export class AuthService {
   constructor(private db: Db, private messenger: Messenger) {}
 
-  async signUp(input: SignUp) {
+  /** With `staff`, our own team adds the company. It is then approved at once. */
+  async signUp(input: SignUp, staff?: Actor) {
     const passwordHash = await hashPassword(input.user.password);
     return this.db.tx(async (tx) => {
-      const [company] = await tx.insert(companies).values({ ...input.company, phone: input.user.phone, email: input.user.email }).returning();
+      const [company] = await tx.insert(companies).values({ ...input.company, phone: input.user.phone, email: input.user.email, ...(staff && { status: 'approved' as const, decidedBy: staff.id, decidedAt: sql`now()` }) }).returning();
       const [user] = await tx.insert(users).values({
         fullName: input.user.fullName, phone: input.user.phone, email: input.user.email, locale: input.user.locale,
         passwordHash, companyId: company!.id, role: input.company.kind === 'shipper' ? 'shipper_admin' : 'carrier_admin',
       }).returning();
-      await notify(tx, { staff: true }, { type: 'company_waiting', entity: 'company', entityId: company!.id, data: { nameEn: company!.nameEn, nameAr: company!.nameAr } });
+      if (staff) await logActivity(tx, staff.id, 'company_added', 'company', company!.id, { person: user!.fullName });
+      else await notify(tx, { staff: 'companies:write' }, { type: 'company_waiting', entity: 'company', entityId: company!.id, data: { nameEn: company!.nameEn, nameAr: company!.nameAr } });
       return { companyId: company!.id, userId: user!.id, status: company!.status };
     });
   }

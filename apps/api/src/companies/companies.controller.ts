@@ -2,7 +2,9 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@
 import { ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { Actor, Allow, AllowPending, CARRIER, Me, SHIPPER, STAFF, Needs } from '../common/access';
+import { Actor, Allow, AllowPending, CARRIER, Me, mustEdit, Needs, OnBehalf, SHIPPER, STAFF } from '../common/access';
+import { AuthService } from '../auth/auth.service';
+import { NewCompany } from '../auth/new-company';
 import { Doc } from '../common/docs';
 import { email, IdParam, isoDate, name, OkDto, pageOf, pageQuery, phone, time, toPage, uuid } from '../common/dto';
 import { companyKind, companyStatus, userRole } from '../db/schema';
@@ -27,6 +29,9 @@ class CompanyQuery extends createZodDto(pageQuery.extend({ cursor: uuid.optional
 class CompanyEditDto extends createZodDto(z.object({
   nameEn: name, nameAr: name, crNumber: z.string().regex(/^\d{10}$/, 'Ten digits').describe('Only until the company is approved'), phone, email, taxNumber: z.string().regex(/^3\d{13}3$/, 'Fifteen digits, starting and ending with 3'), cityId: z.int().positive(),
 }).partial()) {}
+class NewCompanyDto extends createZodDto(NewCompany) {}
+class CompanyChoicePageDto extends createZodDto(pageOf(carrier.extend({ kind: z.enum(companyKind.enumValues) }))) {}
+class CompanyChoiceQuery extends createZodDto(pageQuery.extend({ cursor: uuid.optional(), search, kind: z.enum(companyKind.enumValues).optional(), id: uuid.optional() })) {}
 class RejectDto extends createZodDto(z.object({ reason: z.string().trim().min(5).max(300) })) {}
 class NewDocumentDto extends createZodDto(z.object({ kind: documentKind, fileId: uuid, expiresOn: isoDate.optional() })) {}
 class DocumentDto extends createZodDto(document) {}
@@ -57,60 +62,68 @@ const ADMINS = ['shipper_admin', 'carrier_admin'] as const;
 @ApiTags('Companies')
 @Controller()
 export class CompaniesController {
-  constructor(private companies: CompaniesService) {}
+  constructor(private companies: CompaniesService, private auth: AuthService) {}
 
-  @Get('companies') @Allow(...STAFF)
+  @Get('companies') @Allow(...STAFF) @Needs('companies:read')
   @Doc({ summary: 'All companies', details: 'Newest first. `search` looks in both names and the CR number.', returns: CompanyPageDto, errors: ['validation'] })
   async list(@Query() q: CompanyQuery) { return toPage(await this.companies.list(q), q.limit, (c) => c.id, view); }
 
-  @Get('companies/:id') @AllowPending(...STAFF, ...SHIPPER, ...CARRIER)
+  @Post('companies') @Allow(...STAFF) @Needs('companies:write')
+  @Doc({ summary: 'Add a shipper or carrier with its first person', details: 'For staff. The company is approved at once.', returns: CompanyDto, status: 201, errors: ['validation', 'already_exists'] })
+  async add(@Me() me: Actor, @Body() b: NewCompanyDto) { return view(await this.companies.get(me, (await this.auth.signUp(b, me)).companyId)); }
+
+  @Get('company-choices') @Allow(...STAFF)
+  @Doc({ summary: 'Approved companies to work for', details: 'Only names, so every staff person may use it.', returns: CompanyChoicePageDto, errors: ['validation'] })
+  async choices(@Query() q: CompanyChoiceQuery) { return toPage(await this.companies.choices(q), q.limit, (c) => c.id, (c) => ({ ...viewCarrier(c), kind: c.kind })); }
+
+  @Get('companies/:id') @AllowPending(...STAFF, ...SHIPPER, ...CARRIER) @Needs('companies:read')
   @Doc({ summary: 'One company with its documents', returns: CompanyDetailDto, errors: ['not_found'] })
   async get(@Me() me: Actor, @Param() { id }: IdParam) {
     const c = await this.companies.get(me, id);
     return { ...view(c), documents: c.documents.map(viewDocument) };
   }
 
-  @Patch('companies/:id') @AllowPending(...ADMINS)
-  @Doc({ summary: 'Change my company', details: 'The CR number and kind never change. A rejected company that edits its data waits for approval again.', returns: CompanyDto, errors: ['validation', 'not_found'] })
+  @Patch('companies/:id') @AllowPending(...ADMINS, ...STAFF) @Needs('companies:write')
+  @Doc({ summary: 'Change a company', details: 'The kind never changes. After the approval only staff can change the CR number. A rejected company that edits its data waits for approval again.', returns: CompanyDto, errors: ['validation', 'not_found'] })
   async update(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: CompanyEditDto) { return view(await this.companies.update(me, id, b)); }
 
-  @Post('companies/:id/approve') @Allow(...STAFF) @Needs('companies')
+  @Post('companies/:id/approve') @Allow(...STAFF) @Needs('companies:write')
   @Doc({ summary: 'Approve a company', returns: CompanyDto, errors: ['not_found', 'wrong_step'] })
   async approve(@Me() me: Actor, @Param() { id }: IdParam) { return view(await this.companies.approve(me, id)); }
 
-  @Post('companies/:id/reject') @Allow(...STAFF) @Needs('companies')
+  @Post('companies/:id/reject') @Allow(...STAFF) @Needs('companies:delete')
   @Doc({ summary: 'Reject a company', details: 'The company cannot book or accept from this moment.', returns: CompanyDto, errors: ['validation', 'not_found', 'wrong_step'] })
   async reject(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: RejectDto) { return view(await this.companies.reject(me, id, b.reason)); }
 
-  @Delete('companies/:id/documents/:documentId') @AllowPending(...ADMINS)
+  @Delete('companies/:id/documents/:documentId') @AllowPending(...ADMINS, ...STAFF) @Needs('companies:delete')
   @Doc({ summary: 'Remove a company document', returns: OkDto, errors: ['not_found'] })
   async removeDocument(@Me() me: Actor, @Param() p: DocumentParam) { await this.companies.removeDocument(me, p.id, p.documentId); return { ok: true }; }
 
-  @Post('companies/:id/documents') @AllowPending(...ADMINS)
+  @Post('companies/:id/documents') @AllowPending(...ADMINS, ...STAFF) @Needs('companies:write')
   @Doc({ summary: 'Add a company document', details: 'Upload the file first with `POST /v1/files`.', returns: DocumentDto, status: 201, errors: ['validation', 'not_found'] })
   async addDocument(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: NewDocumentDto) { return viewDocument(await this.companies.addDocument(me, id, b)); }
 
-  @Get('companies/:id/members') @Allow(...ADMINS)
+  @Get('companies/:id/members') @Allow(...ADMINS, ...STAFF) @Needs('users:read')
   @Doc({ summary: 'People of my company', details: 'Drivers are listed under `/drivers`.', returns: MemberListDto, errors: ['not_found', 'company_not_approved'] })
   async members(@Me() me: Actor, @Param() { id }: IdParam) { return { items: (await this.companies.members(me, id)).map(viewMember) }; }
 
-  @Post('companies/:id/members') @Allow(...ADMINS)
+  @Post('companies/:id/members') @Allow(...ADMINS, ...STAFF) @Needs('users:write')
   @Doc({ summary: 'Add a person to my company', returns: MemberDto, status: 201, errors: ['validation', 'not_found', 'already_exists', 'company_not_approved'] })
   async addMember(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: NewMemberDto) { return viewMember(await this.companies.addMember(me, id, b)); }
 
-  @Patch('companies/:id/members/:userId') @Allow(...ADMINS)
+  @Patch('companies/:id/members/:userId') @Allow(...ADMINS, ...STAFF) @Needs('users:write', 'users:delete')
   @Doc({ summary: 'Block a person or change the role', details: 'You cannot change yourself. A blocked person is signed out at once.', returns: MemberDto, errors: ['validation', 'forbidden', 'not_found', 'company_not_approved'] })
-  async updateMember(@Me() me: Actor, @Param() { id, userId }: MemberParams, @Body() b: MemberEditDto) { return viewMember(await this.companies.updateMember(me, id, userId, b)); }
+  async updateMember(@Me() me: Actor, @Param() { id, userId }: MemberParams, @Body() b: MemberEditDto) { mustEdit(me, 'users', b); return viewMember(await this.companies.updateMember(me, id, userId, b)); }
 
-  @Get('approved-carriers') @Allow(...SHIPPER)
+  @Get('approved-carriers') @Allow(...SHIPPER, ...STAFF) @Needs('companies:read', 'bookings:write') @OnBehalf('shipper')
   @Doc({ summary: 'My approved carriers', returns: CarrierListDto, errors: ['company_not_approved'] })
   async approved(@Me() me: Actor) { return { items: (await this.companies.approved(me.companyId!)).map(viewCarrier) }; }
 
-  @Put('approved-carriers/:id') @Allow(...SHIPPER)
+  @Put('approved-carriers/:id') @Allow(...SHIPPER, ...STAFF) @Needs('companies:write') @OnBehalf('shipper', { log: ['carriers_changed', 'company'] })
   @Doc({ summary: 'Add an approved carrier', details: 'Safe to repeat.', returns: OkDto, errors: ['not_found', 'company_not_approved'] })
   async addApproved(@Me() me: Actor, @Param() { id }: IdParam) { await this.companies.addApproved(me.companyId!, id); return { ok: true }; }
 
-  @Delete('approved-carriers/:id') @Allow(...SHIPPER)
+  @Delete('approved-carriers/:id') @Allow(...SHIPPER, ...STAFF) @Needs('companies:delete') @OnBehalf('shipper', { log: ['carriers_changed', 'company'] })
   @Doc({ summary: 'Remove an approved carrier', returns: OkDto, errors: ['not_found', 'company_not_approved'] })
   async removeApproved(@Me() me: Actor, @Param() { id }: IdParam) { await this.companies.removeApproved(me.companyId!, id); return { ok: true }; }
 

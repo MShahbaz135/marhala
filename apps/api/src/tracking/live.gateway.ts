@@ -2,6 +2,7 @@ import { Logger, OnApplicationShutdown } from '@nestjs/common';
 import { OnGatewayConnection, OnGatewayInit, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Redis } from 'ioredis';
 import type { Namespace, Socket } from 'socket.io';
+import { may } from '../common/access';
 import { ActorReader } from '../auth/actor';
 import { config } from '../config';
 import { LIVE, LiveMessage } from './live-message';
@@ -33,9 +34,13 @@ export class LiveGateway implements OnGatewayInit, OnGatewayConnection, OnApplic
 
   async handleConnection(socket: Socket) {
     const { actor, token } = socket.data;
-    await socket.join(actor.group === 'staff' ? 'staff' : `company:${actor.companyId}`);
-    // A session that ends must also stop the map. The web app reconnects with a fresh token.
-    const timer = setInterval(async () => { if (!(await this.actors.read(token).catch(() => null))) socket.disconnect(true); }, 60_000);
+    // Staff without the map stay connected, but nothing is sent to them.
+    if (may(actor, 'tracking:read', 'orders:read')) await socket.join(actor.group === 'staff' ? 'staff' : `company:${actor.companyId}`);
+    // A session that ends, or a right that is taken away, must also stop the map. The web app reconnects with a fresh token.
+    const timer = setInterval(async () => {
+      const now = await this.actors.read(token).catch(() => null);
+      if (!now || may(now, 'tracking:read', 'orders:read') !== may(actor, 'tracking:read', 'orders:read')) socket.disconnect(true);
+    }, 60_000);
     socket.on('disconnect', () => clearInterval(timer));
   }
 

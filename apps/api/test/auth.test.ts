@@ -165,7 +165,7 @@ describe('forgotten password', () => {
 describe('Login As', () => {
   it('needs the permission and a reason, is marked, is logged and lasts one hour', async () => {
     const admin = await w.staff(), agent = await w.staff('staff_agent'), shipper = await w.company('shipper');
-    await w.db.q.update(users).set({ permissions: ['bookings'] }).where(eq(users.id, agent.user.id)); // an agent without the permission
+    await w.db.q.update(users).set({ permissions: ['bookings:read'] }).where(eq(users.id, agent.user.id)); // an agent without the permission
     await agent.api('post', `/auth/login-as/${shipper.user.id}`, { reason: 'Helping by phone' }, 403);
     await admin.api('post', `/auth/login-as/${shipper.user.id}`, { reason: '' }, 400);
     const { accessToken } = (await admin.api('post', `/auth/login-as/${shipper.user.id}`, { reason: 'Helping by phone' }, 200)).body;
@@ -174,7 +174,7 @@ describe('Login As', () => {
     const [log] = await w.db.q.select().from(activityLog);
     expect(log).toMatchObject({ actorId: admin.user.id, action: 'login_as', entityId: shipper.user.id, data: { reason: 'Helping by phone' } });
     const [s] = await w.db.q.select().from(sessions).where(eq(sessions.actorId, admin.user.id));
-    expect(s!.expiresAt.getTime() - Date.now()).toBeLessThanOrEqual(3_600_000);
+    expect(s!.expiresAt.getTime() - Date.now()).toBeLessThanOrEqual(3_601_000); // the clock of the database is more exact than the one of Node, so one second more is allowed
   });
   it('cannot open another staff account', async () => {
     const admin = await w.staff();

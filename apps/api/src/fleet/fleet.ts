@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, getTableColumns, gte, inArray, sql } from 'drizzle-orm';
-import type { Actor } from '../common/access';
+import type { Actor, CompanyRef } from '../common/access';
 import { AppError } from '../common/errors';
 import { todayInRiyadh } from '../common/numbers';
 import { hashPassword } from '../auth/tokens';
 import { newest, olderThan, searchIn } from '../companies/companies';
 import { Db, Tx } from '../db';
-import { drivers, orders, users, vehicles } from '../db/schema';
+import { companies, drivers, orders, users, vehicles } from '../db/schema';
 import { ACTIVE } from '../orders/steps';
 
 type Page = { cursor?: string; limit: number; search?: string; active?: boolean };
@@ -22,6 +22,13 @@ const hasValues = (edit: object) => Object.values(edit).some((v) => v !== undefi
 @Injectable()
 export class FleetService {
   constructor(private db: Db) {}
+
+  /** Staff see many fleets, so each driver and vehicle comes with its company. A carrier knows its own. */
+  async withCompany<T extends { companyId: string }>(actor: Actor, rows: T[]): Promise<(T & { company: CompanyRef | null })[]> {
+    const ids = [...new Set(rows.map((r) => r.companyId))];
+    const found = actor.group === 'staff' && ids.length ? await this.db.q.select({ id: companies.id, nameEn: companies.nameEn, nameAr: companies.nameAr }).from(companies).where(inArray(companies.id, ids)) : [];
+    return rows.map((r) => ({ ...r, company: found.find((c) => c.id === r.companyId) ?? null }));
+  }
 
   drivers(actor: Actor, q: Page) {
     return this.db.q.select().from(drivers)

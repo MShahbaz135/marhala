@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { Actor, Allow, Me, Needs, Permission, PERMISSIONS, STAFF } from '../common/access';
+import { Actor, Allow, complete, Me, Needs, Permission, PERMISSIONS, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
 import { email, IdParam, name, phone, time, uuid } from '../common/dto';
 import { AppError } from '../common/errors';
@@ -19,7 +19,7 @@ type User = typeof users.$inferSelect;
 
 const isStaff = inArray(users.role, ['staff_admin', 'staff_agent']);
 /** Only agents have a list. An admin may do everything. */
-const stored = (role: StaffRole, permissions: string[]) => role === 'staff_agent' ? [...new Set(permissions)] : null;
+const stored = (role: StaffRole, permissions: string[]) => role === 'staff_agent' ? complete(permissions) : null;
 const closeSessions = (tx: Tx, userId: string) => tx.update(sessions).set({ revokedAt: sql`now()` }).where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)));
 /** `{field: {from, to}}` for the fields that are really different. */
 const changes = (before: User, after: User) => Object.fromEntries((['role', 'permissions', 'isActive'] as const)
@@ -80,7 +80,7 @@ class StaffDto extends createZodDto(staffUser) {}
 class StaffListDto extends createZodDto(z.object({ items: z.array(staffUser) })) {}
 class NewStaffDto extends createZodDto(z.object({
   fullName: name, phone, email, password: z.string().min(10, 'Use at least 10 characters').max(200), role,
-  permissions: permissions.default([]).describe('Only for `staff_agent`'), locale: z.enum(['en', 'ar']).default('en'),
+  permissions: permissions.default([]).describe('Only for `staff_agent`. `write` and `delete` always bring `read` with them'), locale: z.enum(['en', 'ar']).default('en'),
 })) {}
 class StaffEditDto extends createZodDto(z.object({ role, permissions, isActive: z.boolean() }).partial()) {}
 class ActiveDto extends createZodDto(z.object({ isActive: z.boolean() })) {}
@@ -88,7 +88,7 @@ class ActiveResultDto extends createZodDto(z.object({ id: uuid, isActive: z.bool
 
 const view = (u: User) => ({
   id: u.id, fullName: u.fullName, phone: u.phone, email: u.email, role: u.role,
-  permissions: u.role === 'staff_admin' ? [...PERMISSIONS] : (u.permissions ?? []) as Permission[], isActive: u.isActive, createdAt: u.createdAt,
+  permissions: u.role === 'staff_admin' ? [...PERMISSIONS] : complete(u.permissions ?? []), isActive: u.isActive, createdAt: u.createdAt,
 });
 
 @ApiTags('Staff')
@@ -108,7 +108,7 @@ export class StaffController {
   @Doc({ summary: 'Change the role or permissions, or block', details: 'You cannot change yourself, and the last active admin stays. A blocked person is signed out at once.', returns: StaffDto, errors: ['validation', 'forbidden', 'not_found', 'wrong_step'] })
   async update(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: StaffEditDto) { return view(await this.staff.update(me, id, b)); }
 
-  @Patch('users/:id') @Allow(...STAFF) @Needs('users')
+  @Patch('users/:id') @Allow(...STAFF) @Needs('users:delete')
   @Doc({ summary: 'Block or unblock a customer user', details: 'A blocked person is signed out at once.', returns: ActiveResultDto, errors: ['validation', 'forbidden', 'not_found'] })
   async setActive(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: ActiveDto) {
     const user = await this.staff.setActive(me, id, b.isActive);

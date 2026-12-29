@@ -16,14 +16,14 @@ type Summary = Answer<'/reports/summary'>;
 export function Reports() {
   const me = useMe().data, t = useWords(words);
   if (!me) return null;
-  if (groupOf(me) === 'staff' && !can(me, 'reports')) return <Page title={t('title')}><Sheet><Empty icon="chart" title={t('no_permission')} /></Sheet></Page>;
+  if (groupOf(me) === 'staff' && !can(me, 'reports:read')) return <Page title={t('title')}><Sheet><Empty icon="chart" title={t('no_permission')} /></Sheet></Page>;
   return <Report staff={groupOf(me) === 'staff'} />;
 }
 
 function Report({ staff }: { staff: boolean }) {
   const { f } = useApp(), t = useWords(words), c = useWords(common), states = useWords(orderStates), name = useName();
   const [from, setFrom] = useState(() => today(-29)), [to, setTo] = useState(() => today()), [status, setStatus] = useState(''), [companyId, setCompany] = useState('');
-  const companies = useGet(staff ? '/companies' : null, { limit: 100, status: 'approved' }).data?.items ?? [];
+  const companies = useGet(staff ? '/company-choices' : null, { limit: 100 }).data?.items ?? [];
   const wrong = !from || !to || from > to;
   const summary = useGet(wrong ? null : '/reports/summary', { from, to, companyId }), list = useList(wrong ? null : '/reports/orders', { from, to, status, companyId });
   const download = useAction(async () => { try { await saveFile(urlOf('/reports/orders.csv', { from, to, status, companyId }), `orders-${from}-${to}.csv`); } catch (e) { toast(e as never); } });

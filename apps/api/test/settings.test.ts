@@ -28,7 +28,7 @@ describe('settings', () => {
   it('needs the permission, and everyone may read the support contacts', async () => {
     const admin = await w.staff(), agent = await w.staff('staff_agent');
     await admin.api('patch', '/settings', { supportEmail: 'help@example.com' });
-    await w.db.q.update(t.users).set({ permissions: ['companies'] });
+    await w.db.q.update(t.users).set({ permissions: ['settings:read'] });
     await agent.api('get', '/settings');
     await agent.api('patch', '/settings', { maxAttempts: 3 }, 403);
     const shipper = await w.company('shipper', 'pending'), carrier = await w.company('carrier'), man = await w.driver(carrier.company.id);

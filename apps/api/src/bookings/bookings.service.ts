@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, ilike, inArray, isNull, or, sql, SQL } from 'drizzle-orm';
-import type { Actor } from '../common/access';
+import { type Actor, isStaff } from '../common/access';
 import { AppError } from '../common/errors';
 import { bookingNo, packageCode } from '../common/numbers';
 import { Database, Db, Tx } from '../db';
@@ -56,7 +56,7 @@ export class BookingsService {
     if (items.length) await tx.insert(bookingItems).values(items.map((i) => ({ ...i, bookingId })));
     if (input.visibility === 'chosen') await this.saveChosen(tx, bookingId, input.carrierIds);
     if (input.visibility === 'groups') await this.saveGroups(tx, shipperId, bookingId, input.groupIds);
-    if (!price) await notify(tx, { staff: true }, { type: 'booking_needs_price', entity: 'booking', entityId: bookingId, data: { booking: bookingNo(booking!.number) } });
+    if (!price) await notify(tx, { staff: 'pricing:write' }, { type: 'booking_needs_price', entity: 'booking', entityId: bookingId, data: { booking: bookingNo(booking!.number) } });
 
     const used = new Set<number>();
     for (let vehicleNo = 1; vehicleNo <= input.vehicleCount; vehicleNo++) {
@@ -106,7 +106,7 @@ export class BookingsService {
         .where(and(eq(bookings.id, id), canAccept(carrierId))).returning();
       if (!won) {
         const [b] = await tx.select().from(bookings).where(and(eq(bookings.id, id), canSee(carrierId)));
-        if (!b || b.status === 'needs_price') throw new AppError('not_found');
+        if (!b || b.status === 'needs_price') throw new AppError(isStaff(actor) ? 'not_for_carrier' : 'not_found');
         if (b.carrierId) throw new AppError('already_taken');
         throw new AppError('booking_closed');
       }

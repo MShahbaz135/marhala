@@ -125,7 +125,7 @@ test('a new staff agent with one permission can do that and not the rest', async
   await form.getByLabel('Phone').fill(phone);
   await form.getByLabel('Email').fill('test.agent@example.com');
   await form.getByLabel('Password').fill(password);
-  await form.getByRole('checkbox', { name: /^Reports/ }).check({ force: true });
+  await form.getByRole('checkbox', { name: 'Reports: Read' }).check({ force: true });
   await form.getByRole('button', { name: 'Save' }).click();
   await said(page, 'Test Agent');
 
@@ -133,13 +133,7 @@ test('a new staff agent with one permission can do that and not the rest', async
   await signIn(agent, phone, password);
   await open(agent, 'reports');
   await expect(agent.getByRole('button', { name: 'Download for Excel' })).toBeVisible();
-  await open(agent, 'pricing');
-  await expect(agent.getByRole('button', { name: 'Set a rate' })).toHaveCount(0);
-  await open(agent, 'users');
-  await expect(agent.getByRole('button', { name: /^(Block|Sign in as)$/ })).toHaveCount(0);
-  await open(agent, 'settings');
-  await expect(agent.getByRole('button', { name: 'Save settings' })).toHaveCount(0);
-  for (const path of ['staff', 'activity', 'messages']) { await open(agent, path); await said(agent, 'You may not see this page'); }
+  for (const path of ['pricing', 'users', 'settings', 'staff', 'activity', 'messages']) { await open(agent, path); await said(agent, 'You may not see this page'); }
   await context.close();
 });
 

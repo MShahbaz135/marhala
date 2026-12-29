@@ -6,6 +6,7 @@ import { both } from '@/lib/i18n';
 import { common } from '@/lib/words';
 import { AreaField, Button, Code, Notice, Table, toast } from '@/ui';
 import { readCsv } from './csv-file';
+import { useWork } from './for-company';
 
 const words = both({
   en: { intro: 'Choose a CSV file or paste its text. The first line is the header. When one row is wrong, nothing is saved.', choose: 'Choose a CSV file', paste: 'Or paste the text here', example: 'Download an example', send: 'Import', done: '{created} added, {updated} changed', problems: 'Nothing was saved. Correct these rows and try again.', row: 'Row', field: 'Field', problem: 'Problem' },
@@ -14,10 +15,10 @@ const words = both({
 const quote = (cell: string) => /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 
 export function CsvImport({ path, header, example, file, onDone }: { path: '/products/import' | '/locations/import'; header: string[]; example: string[]; file: string; onDone: () => unknown }) {
-  const t = useWords(words), c = useWords(common), input = useRef<HTMLInputElement>(null), [csv, setCsv] = useState(''), [result, setResult] = useState<{ created: number; updated: number } | null>(null);
+  const work = useWork(), t = useWords(words), c = useWords(common), input = useRef<HTMLInputElement>(null), [csv, setCsv] = useState(''), [result, setResult] = useState<{ created: number; updated: number } | null>(null);
   const send = useAction(async () => {
     setResult(null);
-    const r = await api.post(path, { csv }) as { created: number; updated?: number };
+    const r = await api.post(path, { csv }, work) as { created: number; updated?: number };
     setResult({ created: r.created, updated: r.updated ?? 0 }); setCsv(''); await onDone();
   });
   const download = () => {

@@ -18,7 +18,7 @@ type User = Item<'/admin/users'>;
 export function Users() {
   const me = useMe().data, t = useWords(words), c = useWords(common), r = useWords(roles), { base } = useApp(), router = useRouter();
   const [search, setSearch] = useState(''), [blocking, setBlocking] = useState<User | null>(null), [as, setAs] = useState<User | null>(null);
-  const list = useList('/admin/users', { search }), mayBlock = !!me && can(me, 'users'), maySign = !!me && can(me, 'login_as');
+  const list = useList('/admin/users', { search }), mayBlock = !!me && can(me, 'users:delete'), maySign = !!me && can(me, 'login_as:write');
   const outside = (u: User) => !u.role.startsWith('staff');
   return (
     <Page title={t('title')} tools={<Search className="w-full tab:w-90" label={c('find_person')} value={search} onChange={setSearch} />}>

@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { sql, SQL } from 'drizzle-orm';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { Actor, Allow, CARRIER, Me, SHIPPER, STAFF } from '../common/access';
+import { Actor, Allow, CARRIER, Me, Needs, SHIPPER, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
 import { time, uuid } from '../common/dto';
 import { orderNo, todayInRiyadh } from '../common/numbers';
@@ -94,7 +94,7 @@ class DashboardDto extends createZodDto(z.object({
 export class DashboardController {
   constructor(private dashboard: DashboardService) {}
 
-  @Get() @Allow(...STAFF, ...SHIPPER, ...CARRIER)
+  @Get() @Allow(...STAFF, ...SHIPPER, ...CARRIER) @Needs('dashboard:read')
   @Doc({ summary: 'The first screen', details: 'Numbers of your own company. Staff see the whole platform.', returns: DashboardDto, errors: ['company_not_approved'] })
   read(@Me() me: Actor) { return this.dashboard.read(me); }
 }

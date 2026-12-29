@@ -64,7 +64,7 @@ describe('making a booking', () => {
   });
   it('is only for shippers with an approved company', async () => {
     await m.carrier.api('post', '/bookings', m.body(), 403);
-    await (await w.staff()).api('post', '/bookings', m.body(), 403);
+    await (await w.staff()).api('post', '/bookings', m.body(), 400); // staff must say for which shipper: test/access.test.ts
     await (await w.company('shipper', 'pending')).api('post', '/bookings', m.body(), 403);
     await w.guest('post', '/bookings', m.body(), 401);
   });
@@ -81,7 +81,7 @@ describe('quotes', () => {
   });
   it('lets only staff with the permission change rates and settings, and keeps the history', async () => {
     const admin = await w.staff(), agent = await w.staff('staff_agent');
-    await w.db.q.update(t.users).set({ permissions: ['bookings'] }).where(eq(t.users.id, agent.user.id));
+    await w.db.q.update(t.users).set({ permissions: ['bookings:delete', 'pricing:read'] }).where(eq(t.users.id, agent.user.id));
     await agent.api('put', '/delivery-rates', { fromCityId: RIYADH, toCityId: DAMMAM, amountHalalas: 1000 }, 403);
     await m.shipper.api('get', '/delivery-rates', undefined, 403);
     await admin.api('put', '/delivery-rates', { fromCityId: RIYADH, toCityId: JEDDAH, amountHalalas: 250_000 });
@@ -89,7 +89,7 @@ describe('quotes', () => {
     expect((await agent.api('get', '/delivery-rates')).body.items).toMatchObject([{ fromCityId: RIYADH, toCityId: JEDDAH, amountHalalas: 250_000 }]);
     expect(await count(w.db, 'delivery_rates')).toBe(2);
     expect((await agent.api('get', '/price-settings')).body).toEqual({ marginBps: 1000, vatBps: 1500, extraStopHalalas: 15000 });
-    await w.db.q.update(t.users).set({ permissions: ['bookings'] }).where(eq(t.users.id, agent.user.id));
+    await w.db.q.update(t.users).set({ permissions: ['bookings:delete', 'pricing:read'] }).where(eq(t.users.id, agent.user.id));
     await agent.api('put', '/price-settings', { marginBps: 0, vatBps: 0, extraStopHalalas: 0 }, 403);
   });
 });

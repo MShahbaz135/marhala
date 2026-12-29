@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { and, eq } from 'drizzle-orm';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { Actor, Allow, Me, Public, SHIPPER } from '../common/access';
+import { Actor, Allow, Me, Needs, OnBehalf, Public, SHIPPER, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
 import { IdParam, lat, lng, name, OkDto, pageOf, pageQuery, phone, point, time, toPage, uuid } from '../common/dto';
 import { AppError } from '../common/errors';
@@ -115,27 +115,27 @@ export class PlacesController {
   @Doc({ summary: 'All cities', returns: CityListDto })
   async cities() { return { items: await this.places.cities() }; }
 
-  @Get('locations') @Allow(...SHIPPER)
+  @Get('locations') @Allow(...SHIPPER, ...STAFF) @Needs('places:read', 'bookings:write') @OnBehalf('shipper')
   @Doc({ summary: 'My saved locations', returns: LocationPageDto, errors: ['validation', 'company_not_approved'] })
   async list(@Me() me: Actor, @Query() q: LocationQuery) { return toPage(await this.places.list(me.companyId!, q), q.limit, (l) => l.id, view); }
 
-  @Get('locations/:id') @Allow(...SHIPPER)
+  @Get('locations/:id') @Allow(...SHIPPER, ...STAFF) @Needs('places:read', 'bookings:write') @OnBehalf('shipper')
   @Doc({ summary: 'One location', returns: LocationDto, errors: ['not_found', 'company_not_approved'] })
   async get(@Me() me: Actor, @Param() { id }: IdParam) { return view(await this.places.get(me.companyId!, id)); }
 
-  @Post('locations') @Allow(...SHIPPER)
+  @Post('locations') @Allow(...SHIPPER, ...STAFF) @Needs('places:write') @OnBehalf('shipper', { log: ['place_added', 'location'] })
   @Doc({ summary: 'Save a location', returns: LocationDto, status: 201, errors: ['validation', 'not_found', 'company_not_approved'] })
   async create(@Me() me: Actor, @Body() b: NewLocationDto) { return view(await this.places.create(me.companyId!, b)); }
 
-  @Post('locations/import') @Allow(...SHIPPER)
+  @Post('locations/import') @Allow(...SHIPPER, ...STAFF) @Needs('places:write') @OnBehalf('shipper', { log: ['places_imported', 'company'] })
   @Doc({ summary: 'Add many locations from CSV', details: 'When any row is wrong, nothing is saved. At most 2000 rows. The radii come from the settings.', returns: PlaceImportResultDto, errors: ['validation', 'company_not_approved'] })
   import(@Me() me: Actor, @Body() b: PlaceImportDto) { return this.places.import(me.companyId!, b.csv); }
 
-  @Patch('locations/:id') @Allow(...SHIPPER)
+  @Patch('locations/:id') @Allow(...SHIPPER, ...STAFF) @Needs('places:write') @OnBehalf('shipper', { log: ['place_changed', 'location'] })
   @Doc({ summary: 'Change a location', details: 'Old orders keep their own copy.', returns: LocationDto, errors: ['validation', 'not_found', 'company_not_approved'] })
   async update(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: LocationEditDto) { return view(await this.places.update(me.companyId!, id, b)); }
 
-  @Delete('locations/:id') @Allow(...SHIPPER)
+  @Delete('locations/:id') @Allow(...SHIPPER, ...STAFF) @Needs('places:delete') @OnBehalf('shipper', { log: ['place_removed', 'location'] })
   @Doc({ summary: 'Remove a location', details: 'It leaves the list and cannot be booked. Old orders keep their copy.', returns: OkDto, errors: ['not_found', 'company_not_approved'] })
   async remove(@Me() me: Actor, @Param() { id }: IdParam) { await this.places.remove(me.companyId!, id); return { ok: true }; }
 }

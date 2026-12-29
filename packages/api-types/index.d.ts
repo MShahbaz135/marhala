@@ -732,6 +732,30 @@ export interface paths {
          */
         get: operations["companies_list"];
         put?: never;
+        /**
+         * Add a shipper or carrier with its first person
+         * @description For staff. The company is approved at once.
+         */
+        post: operations["companies_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/company-choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Approved companies to work for
+         * @description Only names, so every staff person may use it.
+         */
+        get: operations["companies_choices"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -754,8 +778,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change my company
-         * @description The CR number and kind never change. A rejected company that edits its data waits for approval again.
+         * Change a company
+         * @description The kind never changes. After the approval only staff can change the CR number. A rejected company that edits its data waits for approval again.
          */
         patch: operations["companies_update"];
         trace?: never;
@@ -3133,7 +3157,7 @@ export interface components {
                 action: string;
                 entity: string;
                 entityId: string;
-                /** @description The person, company, booking or order this is about */
+                /** @description The person, company, booking, order, driver, vehicle, place or product this is about */
                 subject: {
                     nameEn: string;
                     nameAr: string;
@@ -3191,6 +3215,67 @@ export interface components {
             }[];
             nextCursor: string | null;
         };
+        NewCompanyDto: {
+            company: {
+                /** @enum {string} */
+                kind: "shipper" | "carrier";
+                nameEn: string;
+                nameAr: string;
+                /** @example 1010123456 */
+                crNumber: string;
+                taxNumber?: string;
+                cityId?: number;
+            };
+            user: {
+                fullName: string;
+                /** @example +966512345678 */
+                phone: string;
+                /**
+                 * Format: email
+                 * @example ops@example.com
+                 */
+                email: string;
+                password: string;
+                /**
+                 * @default en
+                 * @enum {string}
+                 */
+                locale: "en" | "ar";
+            };
+        };
+        CompanyDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "shipper" | "carrier";
+            nameEn: string;
+            nameAr: string;
+            crNumber: string;
+            taxNumber: string | null;
+            cityId: number | null;
+            phone: string;
+            email: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected";
+            rejectionReason: string | null;
+            /**
+             * Format: date-time
+             * @example 2026-12-23T08:00:00.000Z
+             */
+            createdAt: string;
+        };
+        CompanyChoicePageDto: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                nameEn: string;
+                nameAr: string;
+                cityId: number | null;
+                /** @enum {string} */
+                kind: "shipper" | "carrier";
+            }[];
+            nextCursor: string | null;
+        };
         CompanyDetailDto: {
             /** Format: uuid */
             id: string;
@@ -3239,27 +3324,6 @@ export interface components {
             email?: string;
             taxNumber?: string;
             cityId?: number;
-        };
-        CompanyDto: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            kind: "shipper" | "carrier";
-            nameEn: string;
-            nameAr: string;
-            crNumber: string;
-            taxNumber: string | null;
-            cityId: number | null;
-            phone: string;
-            email: string;
-            /** @enum {string} */
-            status: "pending" | "approved" | "rejected";
-            rejectionReason: string | null;
-            /**
-             * Format: date-time
-             * @example 2026-12-23T08:00:00.000Z
-             */
-            createdAt: string;
         };
         RejectDto: {
             reason: string;
@@ -3380,6 +3444,13 @@ export interface components {
                  * @example 2026-12-23T08:00:00.000Z
                  */
                 createdAt: string;
+                /** @description Only for staff who look at every company */
+                company?: {
+                    /** Format: uuid */
+                    id: string;
+                    nameEn: string;
+                    nameAr: string;
+                } | null;
             }[];
             nextCursor: string | null;
         };
@@ -3402,6 +3473,13 @@ export interface components {
                  * @example 2026-12-23T08:00:00.000Z
                  */
                 createdAt: string;
+                /** @description Only for staff who look at every company */
+                company?: {
+                    /** Format: uuid */
+                    id: string;
+                    nameEn: string;
+                    nameAr: string;
+                } | null;
                 /** @description Orders waiting for this driver to accept */
                 assignedCount: number;
             }[];
@@ -3424,6 +3502,13 @@ export interface components {
              * @example 2026-12-23T08:00:00.000Z
              */
             createdAt: string;
+            /** @description Only for staff who look at every company */
+            company?: {
+                /** Format: uuid */
+                id: string;
+                nameEn: string;
+                nameAr: string;
+            } | null;
         };
         NewDriverDto: {
             fullName: string;
@@ -3465,6 +3550,13 @@ export interface components {
                  * @example 2026-12-23T08:00:00.000Z
                  */
                 createdAt: string;
+                /** @description Only for staff who look at every company */
+                company?: {
+                    /** Format: uuid */
+                    id: string;
+                    nameEn: string;
+                    nameAr: string;
+                } | null;
             }[];
             nextCursor: string | null;
         };
@@ -3484,6 +3576,13 @@ export interface components {
              * @example 2026-12-23T08:00:00.000Z
              */
             createdAt: string;
+            /** @description Only for staff who look at every company */
+            company?: {
+                /** Format: uuid */
+                id: string;
+                nameEn: string;
+                nameAr: string;
+            } | null;
         };
         NewVehicleDto: {
             /** @example ABC 1234 */
@@ -3867,7 +3966,7 @@ export interface components {
                 email: string | null;
                 /** @enum {string} */
                 role: "staff_admin" | "staff_agent" | "shipper_admin" | "shipper_member" | "carrier_admin" | "carrier_member" | "driver";
-                permissions: ("companies" | "pricing" | "bookings" | "users" | "login_as" | "reports" | "settings" | "activity_log")[];
+                permissions: ("dashboard:read" | "tracking:read" | "bookings:read" | "bookings:write" | "bookings:delete" | "orders:read" | "orders:write" | "companies:read" | "companies:write" | "companies:delete" | "users:read" | "users:write" | "users:delete" | "fleet:read" | "fleet:write" | "fleet:delete" | "places:read" | "places:write" | "places:delete" | "products:read" | "products:write" | "products:delete" | "pricing:read" | "pricing:write" | "invoices:read" | "reports:read" | "settings:read" | "settings:write" | "activity_log:read" | "login_as:write")[];
                 isActive: boolean;
                 /**
                  * Format: date-time
@@ -3889,10 +3988,10 @@ export interface components {
             /** @enum {string} */
             role: "staff_admin" | "staff_agent";
             /**
-             * @description Only for `staff_agent`
+             * @description Only for `staff_agent`. `write` and `delete` always bring `read` with them
              * @default []
              */
-            permissions: ("companies" | "pricing" | "bookings" | "users" | "login_as" | "reports" | "settings" | "activity_log")[];
+            permissions: ("dashboard:read" | "tracking:read" | "bookings:read" | "bookings:write" | "bookings:delete" | "orders:read" | "orders:write" | "companies:read" | "companies:write" | "companies:delete" | "users:read" | "users:write" | "users:delete" | "fleet:read" | "fleet:write" | "fleet:delete" | "places:read" | "places:write" | "places:delete" | "products:read" | "products:write" | "products:delete" | "pricing:read" | "pricing:write" | "invoices:read" | "reports:read" | "settings:read" | "settings:write" | "activity_log:read" | "login_as:write")[];
             /**
              * @default en
              * @enum {string}
@@ -3907,7 +4006,7 @@ export interface components {
             email: string | null;
             /** @enum {string} */
             role: "staff_admin" | "staff_agent" | "shipper_admin" | "shipper_member" | "carrier_admin" | "carrier_member" | "driver";
-            permissions: ("companies" | "pricing" | "bookings" | "users" | "login_as" | "reports" | "settings" | "activity_log")[];
+            permissions: ("dashboard:read" | "tracking:read" | "bookings:read" | "bookings:write" | "bookings:delete" | "orders:read" | "orders:write" | "companies:read" | "companies:write" | "companies:delete" | "users:read" | "users:write" | "users:delete" | "fleet:read" | "fleet:write" | "fleet:delete" | "places:read" | "places:write" | "places:delete" | "products:read" | "products:write" | "products:delete" | "pricing:read" | "pricing:write" | "invoices:read" | "reports:read" | "settings:read" | "settings:write" | "activity_log:read" | "login_as:write")[];
             isActive: boolean;
             /**
              * Format: date-time
@@ -3918,7 +4017,7 @@ export interface components {
         StaffEditDto: {
             /** @enum {string} */
             role?: "staff_admin" | "staff_agent";
-            permissions?: ("companies" | "pricing" | "bookings" | "users" | "login_as" | "reports" | "settings" | "activity_log")[];
+            permissions?: ("dashboard:read" | "tracking:read" | "bookings:read" | "bookings:write" | "bookings:delete" | "orders:read" | "orders:write" | "companies:read" | "companies:write" | "companies:delete" | "users:read" | "users:write" | "users:delete" | "fleet:read" | "fleet:write" | "fleet:delete" | "places:read" | "places:write" | "places:delete" | "products:read" | "products:write" | "products:delete" | "pricing:read" | "pricing:write" | "invoices:read" | "reports:read" | "settings:read" | "settings:write" | "activity_log:read" | "login_as:write")[];
             isActive?: boolean;
         };
         ActiveDto: {
@@ -4244,7 +4343,7 @@ export interface components {
             /** @description True when staff are using "Login As" */
             actingAsUser: boolean;
             /** @description What this staff user may change */
-            permissions: ("companies" | "pricing" | "bookings" | "users" | "login_as" | "reports" | "settings" | "activity_log")[];
+            permissions: ("dashboard:read" | "tracking:read" | "bookings:read" | "bookings:write" | "bookings:delete" | "orders:read" | "orders:write" | "companies:read" | "companies:write" | "companies:delete" | "users:read" | "users:write" | "users:delete" | "fleet:read" | "fleet:write" | "fleet:delete" | "places:read" | "places:write" | "places:delete" | "products:read" | "products:write" | "products:delete" | "pricing:read" | "pricing:write" | "invoices:read" | "reports:read" | "settings:read" | "settings:write" | "activity_log:read" | "login_as:write")[];
             company: {
                 /** Format: uuid */
                 id: string;
@@ -4467,7 +4566,10 @@ export interface operations {
     };
     bookings_create: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4517,7 +4619,10 @@ export interface operations {
     };
     bookings_importCsv: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4565,6 +4670,8 @@ export interface operations {
                 vehicleType?: "flatbed" | "curtain" | "box" | "reefer" | "lowbed" | "pickup";
                 fromCityId?: number;
                 toCityId?: number;
+                /** @description Only for staff: the carrier they work for */
+                companyId?: string;
             };
             header?: never;
             path?: never;
@@ -4623,7 +4730,10 @@ export interface operations {
     };
     bookings_accept: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -4857,7 +4967,10 @@ export interface operations {
     };
     orders_assign: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -5640,6 +5753,81 @@ export interface operations {
             };
         };
     };
+    companies_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCompanyDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDto"];
+                };
+            };
+            /** @description `validation`: Some fields are not correct. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `already_exists`: This already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    companies_choices: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                search?: string;
+                kind?: "shipper" | "carrier";
+                id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyChoicePageDto"];
+                };
+            };
+            /** @description `validation`: Some fields are not correct. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     companies_get: {
         parameters: {
             query?: never;
@@ -6033,7 +6221,10 @@ export interface operations {
     };
     companies_approved: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6061,7 +6252,10 @@ export interface operations {
     };
     companies_addApproved: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -6100,7 +6294,10 @@ export interface operations {
     };
     companies_removeApproved: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -6185,6 +6382,8 @@ export interface operations {
                 limit?: number;
                 search?: string;
                 active?: "true" | "false";
+                /** @description Only for staff: the carrier they work for. Leave it out to see every company */
+                companyId?: string;
             };
             header?: never;
             path?: never;
@@ -6222,7 +6421,10 @@ export interface operations {
     };
     fleet_addDriver: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6272,7 +6474,10 @@ export interface operations {
     };
     fleet_available: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6300,7 +6505,10 @@ export interface operations {
     };
     fleet_driver: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for. Leave it out to see every company */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -6339,7 +6547,10 @@ export interface operations {
     };
     fleet_updateDriver: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -6405,6 +6616,8 @@ export interface operations {
                 limit?: number;
                 search?: string;
                 active?: "true" | "false";
+                /** @description Only for staff: the carrier they work for. Leave it out to see every company */
+                companyId?: string;
             };
             header?: never;
             path?: never;
@@ -6442,7 +6655,10 @@ export interface operations {
     };
     fleet_addVehicle: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6492,7 +6708,10 @@ export interface operations {
     };
     fleet_vehicle: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for. Leave it out to see every company */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -6531,7 +6750,10 @@ export interface operations {
     };
     fleet_updateVehicle: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -6616,6 +6838,8 @@ export interface operations {
                 limit?: number;
                 search?: string;
                 cityId?: number;
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
             };
             header?: never;
             path?: never;
@@ -6653,7 +6877,10 @@ export interface operations {
     };
     places_create: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6703,7 +6930,10 @@ export interface operations {
     };
     places_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -6742,7 +6972,10 @@ export interface operations {
     };
     places_remove: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -6781,7 +7014,10 @@ export interface operations {
     };
     places_update: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -6833,7 +7069,10 @@ export interface operations {
     };
     places_import: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6881,6 +7120,8 @@ export interface operations {
                 search?: string;
                 /** @description `true` shows only archived products */
                 archived?: "true" | "false";
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
             };
             header?: never;
             path?: never;
@@ -6918,7 +7159,10 @@ export interface operations {
     };
     products_create: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6968,7 +7212,10 @@ export interface operations {
     };
     products_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -7007,7 +7254,10 @@ export interface operations {
     };
     products_update: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -7068,7 +7318,10 @@ export interface operations {
     };
     products_import: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7109,7 +7362,10 @@ export interface operations {
     };
     carriergroups_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7137,7 +7393,10 @@ export interface operations {
     };
     carriergroups_create: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7196,7 +7455,10 @@ export interface operations {
     };
     carriergroups_remove: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -7244,7 +7506,10 @@ export interface operations {
     };
     carriergroups_update: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -7305,7 +7570,10 @@ export interface operations {
     };
     categories_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7333,7 +7601,10 @@ export interface operations {
     };
     categories_create: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7383,7 +7654,10 @@ export interface operations {
     };
     categories_remove: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -7422,7 +7696,10 @@ export interface operations {
     };
     categories_update: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the shipper they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -7483,7 +7760,10 @@ export interface operations {
     };
     fleetdocuments_driverList: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for. Leave it out to see every company */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -7522,7 +7802,10 @@ export interface operations {
     };
     fleetdocuments_addToDriver: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -7574,7 +7857,10 @@ export interface operations {
     };
     fleetdocuments_vehicleList: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for. Leave it out to see every company */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -7613,7 +7899,10 @@ export interface operations {
     };
     fleetdocuments_addToVehicle: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -7665,7 +7954,10 @@ export interface operations {
     };
     fleetdocuments_remove: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for */
+                companyId?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -7704,7 +7996,10 @@ export interface operations {
     };
     fleetdocuments_expiring: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only for staff: the carrier they work for. Leave it out to see every company */
+                companyId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

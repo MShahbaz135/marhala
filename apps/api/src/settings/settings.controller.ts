@@ -20,11 +20,11 @@ class SupportDto extends createZodDto(Settings.pick({ supportPhone: true, suppor
 export class SettingsController {
   constructor(private db: Db) {}
 
-  @Get('settings') @Allow(...STAFF)
+  @Get('settings') @Allow(...STAFF) @Needs('settings:read')
   @Doc({ summary: 'All settings', returns: SettingsDto })
   get() { return readSettings(this.db.q); }
 
-  @Patch('settings') @Allow(...STAFF) @Needs('settings')
+  @Patch('settings') @Allow(...STAFF) @Needs('settings:write')
   @Doc({ summary: 'Change settings', details: 'Send only what changes. The outer radius must stay larger than the inner one.', returns: SettingsDto, errors: ['validation'] })
   update(@Me() me: Actor, @Body() b: SettingsEditDto) {
     return this.db.tx(async (tx) => {

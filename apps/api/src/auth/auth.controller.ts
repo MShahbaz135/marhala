@@ -10,21 +10,13 @@ import { AppError } from '../common/errors';
 import { config } from '../config';
 import { companyKind, companyStatus, userRole } from '../db/schema';
 import { AuthService } from './auth.service';
+import { NewCompany } from './new-company';
 import { REFRESH_DAYS } from './tokens';
 
 const password = z.string().min(10, 'Use at least 10 characters').max(200);
 const code = z.string().regex(/^\d{6}$/).meta({ example: '123456' });
-const locale = z.enum(['en', 'ar']).default('en');
 
-class SignUpDto extends createZodDto(z.object({
-  company: z.object({
-    kind: z.enum(companyKind.enumValues), nameEn: name, nameAr: name,
-    crNumber: z.string().regex(/^\d{10}$/, 'Ten digits').meta({ example: '1010123456' }),
-    taxNumber: z.string().regex(/^3\d{13}3$/, 'Fifteen digits, starting and ending with 3').optional(),
-    cityId: z.int().positive().optional(),
-  }),
-  user: z.object({ fullName: name, phone, email, password, locale }),
-})) {}
+class SignUpDto extends createZodDto(NewCompany) {}
 class SignUpResultDto extends createZodDto(z.object({ companyId: uuid, userId: uuid, status: z.enum(companyStatus.enumValues) })) {}
 class LoginDto extends createZodDto(z.object({ login: z.string().min(3).max(200).describe('Phone or email'), password: z.string().min(1).max(200) })) {}
 class ChallengeDto extends createZodDto(z.object({ challengeId: uuid, expiresInSeconds: z.int() })) {}
@@ -91,7 +83,7 @@ export class AuthController {
   @Doc({ summary: 'The signed-in user', returns: ProfileDto, errors: ['unauthorized'] })
   me(@Me() me: Actor) { return this.auth.profile(me); }
 
-  @Post('login-as/:id') @Allow(...STAFF) @Needs('login_as')
+  @Post('login-as/:id') @Allow(...STAFF) @Needs('login_as:write')
   @Doc({ summary: 'Open a customer account as staff', details: 'Lasts 1 hour, needs a reason and is written to the activity log.', returns: TokensDto, errors: ['forbidden', 'not_found'] })
   async loginAs(@Me() me: Actor, @Param() { id }: IdParam, @Body() body: LoginAsDto) { return this.auth.loginAs(me, id, body.reason); }
 

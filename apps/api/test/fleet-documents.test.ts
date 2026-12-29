@@ -32,9 +32,9 @@ describe('driver and vehicle documents', () => {
       await other.api('post', path, { kind: 'other', fileId: await file(other) }, 404);
       await carrier.api('post', path, { kind: 'other', fileId: await file(other) }, 404); // not my file
       await carrier.api('post', path, { kind: 'passport', fileId }, 400);
-      await staff.api('post', path, { kind: 'other', fileId }, 403);
+      await staff.api('post', path, { kind: 'other', fileId }, 400); // staff must say for which carrier
       await other.api('delete', `/fleet-documents/${body.id}`, undefined, 404);
-      await staff.api('delete', `/fleet-documents/${body.id}`, undefined, 403);
+      await staff.api('delete', `/fleet-documents/${body.id}`, undefined, 400);
       await carrier.api('delete', `/fleet-documents/${body.id}`);
       expect((await carrier.api('get', path)).body.items).toEqual([]);
     }

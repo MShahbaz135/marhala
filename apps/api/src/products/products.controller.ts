@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common
 import { ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { Actor, Allow, Me, SHIPPER } from '../common/access';
+import { Actor, Allow, Me, mustEdit, Needs, OnBehalf, SHIPPER, STAFF } from '../common/access';
 import { Doc } from '../common/docs';
 import { halalas, IdParam, name, pageOf, pageQuery, time, toPage, uuid } from '../common/dto';
 import { productUnit } from '../db/schema';
@@ -43,23 +43,23 @@ const view = (p: Awaited<ReturnType<ProductsService['get']>>) => ({
 export class ProductsController {
   constructor(private products: ProductsService) {}
 
-  @Get() @Allow(...SHIPPER)
+  @Get() @Allow(...SHIPPER, ...STAFF) @Needs('products:read', 'bookings:write') @OnBehalf('shipper')
   @Doc({ summary: 'My products', returns: ProductPageDto, errors: ['validation', 'company_not_approved'] })
   async list(@Me() me: Actor, @Query() q: ProductQuery) { return toPage(await this.products.list(me.companyId!, q), q.limit, (p) => p.id, view); }
 
-  @Get(':id') @Allow(...SHIPPER)
+  @Get(':id') @Allow(...SHIPPER, ...STAFF) @Needs('products:read', 'bookings:write') @OnBehalf('shipper')
   @Doc({ summary: 'One product', returns: ProductDto, errors: ['not_found', 'company_not_approved'] })
   async get(@Me() me: Actor, @Param() { id }: IdParam) { return view(await this.products.get(me.companyId!, id)); }
 
-  @Post() @Allow(...SHIPPER)
+  @Post() @Allow(...SHIPPER, ...STAFF) @Needs('products:write') @OnBehalf('shipper', { log: ['product_added', 'product'] })
   @Doc({ summary: 'Add a product', returns: ProductDto, status: 201, errors: ['validation', 'already_exists', 'company_not_approved'] })
   async create(@Me() me: Actor, @Body() b: NewProductDto) { return view(await this.products.create(me.companyId!, b)); }
 
-  @Post('import') @Allow(...SHIPPER)
+  @Post('import') @Allow(...SHIPPER, ...STAFF) @Needs('products:write') @OnBehalf('shipper', { log: ['products_imported', 'company'] })
   @Doc({ summary: 'Add or change many products from CSV', details: 'Matched by SKU. When any row is wrong, nothing is saved. At most 2000 rows.', returns: ImportResultDto, errors: ['validation', 'company_not_approved'] })
   import(@Me() me: Actor, @Body() b: ImportDto) { return this.products.import(me.companyId!, b.csv); }
 
-  @Patch(':id') @Allow(...SHIPPER)
+  @Patch(':id') @Allow(...SHIPPER, ...STAFF) @Needs('products:write', 'products:delete') @OnBehalf('shipper', { log: ['product_changed', 'product'] })
   @Doc({ summary: 'Change, archive or restore a product', returns: ProductDto, errors: ['validation', 'not_found', 'already_exists', 'company_not_approved'] })
-  async update(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: ProductEditDto) { return view(await this.products.update(me.companyId!, id, b)); }
+  async update(@Me() me: Actor, @Param() { id }: IdParam, @Body() b: ProductEditDto) { mustEdit(me, 'products', b); return view(await this.products.update(me.companyId!, id, b)); }
 }

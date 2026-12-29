@@ -12,7 +12,7 @@ Marhala (temporary name) is a freight platform for Saudi Arabia: shippers book t
 | Real phone: camera, GPS in the background for 8 hours, install on Android | **Not tested. This is the next step** |
 | 7: security test, backup test, pilot customers, app stores, real server | Not started |
 
-Tests on 24 December: 298 API, 36 logic (web and mobile) and 76 browser tests pass, on the owner's Windows PC. The load test with 1,000 trucks passed on Linux and has not been run on Windows. The mobile app has not been started on Windows.
+Tests on 24 December: 316 API, 36 logic (web and mobile) and 90 browser tests pass, on the owner's Windows PC. The load test with 1,000 trucks passed on Linux and has not been run on Windows. The mobile app has not been started on Windows.
 
 ## The owner
 
@@ -26,6 +26,7 @@ Tests on 24 December: 298 API, 36 logic (web and mobile) and 76 browser tests pa
 - The design "Open sky" is final for web and mobile. New screens need no approval if they follow `docs/DESIGN.md`.
 - The pages before sign-in show trucks on roads from above, with the form on a white card (24 December, chosen from four designs). It replaces the desert picture. It is the only picture in the product, and the only thing that moves for decoration: see "Picture" in `docs/DESIGN.md`.
 - Every order card shows the order number and the **current event**. No Late, On time or No signal.
+- **Rights of our own team (24 December):** the super admin (`staff_admin`) may see and do everything, also for every shipper and carrier: add companies, bookings, places, products, drivers and vehicles. He gives each team member (`staff_agent`) read, write and delete for each part. "Delete" is taking away: cancel, reject, block, switch off, archive or remove. History always stays. Only a super admin manages the team.
 - Name, logo, colours and font must stay easy to change (`packages/brand`).
 - Fixed price now. Leave room for bidding later.
 - English and Arabic, left to right and right to left.
@@ -41,6 +42,7 @@ Tests on 24 December: 298 API, 36 logic (web and mobile) and 76 browser tests pa
 
 - **API** (`apps/api`): NestJS, Drizzle, PostgreSQL. A second process, the worker, saves GPS points from a Redis stream and finds arrivals. Live changes go to browsers through Socket.IO (`/live`).
 - **Web** (`apps/web`): Next.js and Tailwind. `src/ui` has all shared parts, `src/lib/app.tsx` has reading, lists, saving and `refresh()`.
+- **Rights** (`apps/api/src/common/access.ts`): `MODULES` is the full list, `@Needs` protects a route, `@OnBehalf` lets staff work for one company (`?companyId=`) under their own name, and the activity log is written by itself. On the web: `can`, `may` and `useRights` in `src/lib/app.tsx`, the menu and closed pages (`SEES`) in `features/shell/shell.tsx`, and `ForCompany` and `useWork` in `src/ui-parts/for-company.tsx`. A new part needs a line in `MODULES`, its words in `features/staff/team.tsx`, and a line in `SEES`.
 - **Mobile** (`apps/mobile`): Expo. The driver's work is saved in `src/lib/outbox.ts` first and sent later, so it works without internet. `src/lib/trip.ts` decides the next step. Files that end in `.web.ts` are only for the browser version.
 - **Types**: `pnpm openapi` writes `docs/openapi.json` and `packages/api-types`. Run it after every API change.
 - **Database change**: edit `apps/api/src/db/schema.ts`, run `pnpm --filter @freight/api db:generate`, and never edit an old file in `drizzle/`.
@@ -58,7 +60,8 @@ Tests on 24 December: 298 API, 36 logic (web and mobile) and 76 browser tests pa
 8. Run the load test alone. Other work on the same computer makes it fail.
 9. PostgreSQL refuses to start for the Linux user `root`.
 10. The demo data starts today, so graphs are almost empty. `pnpm db:reset --history` **deletes the local data** and makes demo data with an invented year before today.
-11. The browser tests use a second, invented brand and their own database. A brand name typed by hand makes them fail.
+11. All demo drivers and most demo vehicles are on a trip. A test that chooses or switches one off must add its own.
+12. The browser tests use a second, invented brand and their own database. A brand name typed by hand makes them fail.
 
 ## Open points
 
@@ -66,6 +69,7 @@ Tests on 24 December: 298 API, 36 logic (web and mobile) and 76 browser tests pa
 - Done: the sign-in, sign-up and forgot pages (moving roads, card, a button that shows the password, six boxes for the code).
 - Done: the dashboard (`apps/web/src/features/home`), design "Widgets": number cards, graphs and rings for 7 days, 8 weeks or 12 months, without a map. Its numbers come from `GET /dashboard/graphs` (`apps/api/src/reports/graphs.ts`). The phone app still uses the old `/dashboard`.
 - Done: the booking list (`apps/web/src/features/bookings/list.tsx`). No price and no vehicle type. Pickup and delivery are two columns, each with the place and its address, two lines at most. It shows the plate, the driver, the pickup date with the time, and pages of 10. The order list has the same pages. `usePages` and `useListAddress` do the work on the web; `GET /orders` gives pages by `page` for the web and by `cursor` for the phone app (`eitherPageOf`). The other lists still have "Show more".
+- Done: rights for the team, and staff can do all the work of a shipper or carrier (24 December). The old yes/no rights are changed by `drizzle/0006_module_permissions.sql`; `pnpm dev` runs it. An agent who had "Companies" can now also add and change companies.
 - Next: the owner chooses the next screen.
 
 **Next**
